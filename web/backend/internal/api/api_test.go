@@ -25,9 +25,9 @@ func setupTestEnvironment(t *testing.T) (*Server, *db.DB, func()) {
 		t.Fatalf("Gagal open test DB: %v", err)
 	}
 
-	_ = database.SeedAdmin("smartadam@smartadam.my.id", "smartadam")
+	_ = database.SeedAdmin("admin@example.invalid", "test-admin-password")
 
-	// Seed sample graph
+	// Menyiapkan graph contoh.
 	sampleGraph := &graph.GraphData{
 		Nodes: []string{"A", "B"},
 		Edges: []graph.Edge{
@@ -39,8 +39,8 @@ func setupTestEnvironment(t *testing.T) (*Server, *db.DB, func()) {
 
 	cfg := &config.Config{
 		Port:          5194,
-		AdminEmail:    "smartadam@smartadam.my.id",
-		AdminPassword: "smartadam",
+		AdminEmail:    "admin@example.invalid",
+		AdminPassword: "test-admin-password",
 	}
 
 	sseHub := sse.NewHub()
@@ -64,7 +64,7 @@ func TestHealthzAndGraphBin(t *testing.T) {
 
 	handler := server.SetupRoutes()
 
-	// 1. Test GET /healthz
+	// 1. Menguji GET /healthz.
 	req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
 	w := httptest.NewRecorder()
 	handler.ServeHTTP(w, req)
@@ -73,7 +73,7 @@ func TestHealthzAndGraphBin(t *testing.T) {
 		t.Fatalf("Ekspektasi HTTP 200 pada /healthz, didapat: %d", w.Code)
 	}
 
-	// 2. Test GET /graph.bin
+	// 2. Menguji GET /graph.bin.
 	reqBin := httptest.NewRequest(http.MethodGet, "/graph.bin", nil)
 	wBin := httptest.NewRecorder()
 	handler.ServeHTTP(wBin, reqBin)
@@ -96,10 +96,10 @@ func TestAdminAuthAndCall(t *testing.T) {
 
 	handler := server.SetupRoutes()
 
-	// 1. Test Admin Login with smartadam@smartadam.my.id / smartadam
+	// 1. Menguji login admin dengan kredensial contoh.
 	loginBody, _ := json.Marshal(map[string]string{
-		"email":    "smartadam@smartadam.my.id",
-		"password": "smartadam",
+		"email":    "admin@example.invalid",
+		"password": "test-admin-password",
 	})
 	reqLogin := httptest.NewRequest(http.MethodPost, "/api/auth/login", bytes.NewReader(loginBody))
 	reqLogin.Header.Set("Content-Type", "application/json")
@@ -112,10 +112,10 @@ func TestAdminAuthAndCall(t *testing.T) {
 
 	cookie := wLogin.Result().Cookies()
 	if len(cookie) == 0 {
-		t.Fatalf("Session cookie adam_session tidak diterima")
+		t.Fatalf("cookie sesi adam_session tidak diterima")
 	}
 
-	// 2. Test POST /api/call to Node B
+	// 2. Menguji POST /api/call ke node B.
 	callBody, _ := json.Marshal(map[string]string{
 		"node":      "B",
 		"client_id": "test-tester-1",

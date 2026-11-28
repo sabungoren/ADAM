@@ -34,7 +34,7 @@ export const TelemetryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   const [callResult, setCallResult] = useState<CallResult | null>(null);
   const [lastError, setLastError] = useState<{ req_id: number; code: string } | null>(null);
 
-  // Fetch active graph
+  // Memuat graf aktif dari server
   const refreshGraph = useCallback(async () => {
     try {
       const res = await fetch('/api/graph');
@@ -45,11 +45,11 @@ export const TelemetryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setGraph(null);
       }
     } catch (err) {
-      console.error('[TelemetryContext] Gagal memuat graf:', err);
+      console.error('[TelemetryContext] Gagal memuat graph:', err);
     }
   }, []);
 
-  // Fetch active telemetry snapshot via HTTP GET
+  // Memuat snapshot telemetri melalui HTTP GET
   const refreshTelemetry = useCallback(async () => {
     try {
       const res = await fetch('/api/telemetry');
@@ -58,7 +58,7 @@ export const TelemetryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         setTelemetry(prev => ({
           ...prev,
           ...data,
-          // Preserve queue if data.queue is null or undefined
+          // queue dipertahankan jika data.queue tidak tersedia
           queue: data.queue || []
         }));
       }
@@ -71,7 +71,7 @@ export const TelemetryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     refreshGraph();
     refreshTelemetry();
 
-    // Background sync polling fallback (setiap 1.5 detik)
+    // Polling sinkronisasi cadangan setiap 1,5 detik
     const pollTimer = setInterval(() => {
       refreshTelemetry();
     }, 1500);
@@ -79,13 +79,13 @@ export const TelemetryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     return () => clearInterval(pollTimer);
   }, [refreshGraph, refreshTelemetry]);
 
-  // Connect SSE
+  // Membuka koneksi SSE untuk pembaruan telemetri
   useEffect(() => {
     const sseUrl = '/events';
     const eventSource = new EventSource(sseUrl);
 
     eventSource.onopen = () => {
-      // Segera sinkronisasi telemetri begitu koneksi SSE terbuka
+      // Telemetri disinkronisasi saat koneksi SSE terbuka
       refreshTelemetry();
     };
 
@@ -98,7 +98,7 @@ export const TelemetryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
         const data: TelemetryState = JSON.parse(e.data);
         setTelemetry(data);
       } catch (err) {
-        console.error('Error parse snapshot:', err);
+        console.error('error parse snapshot:', err);
       }
     });
 
@@ -171,7 +171,7 @@ export const TelemetryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             ...data
           }
         }));
-        // Reload graph data when gateway version changes
+        // graph dimuat ulang saat versi gateway berubah
         refreshGraph();
       } catch (err) {}
     });
@@ -202,7 +202,7 @@ export const TelemetryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     };
   }, [refreshGraph]);
 
-  // Call Node function
+  // Mengirim request panggilan ke node
   const callNode = async (node: string, clientId?: string) => {
     try {
       const res = await fetch('/api/call', {
@@ -212,7 +212,7 @@ export const TelemetryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       });
       const data = await res.json();
       if (res.ok) {
-        // Optimistic queue update jika data memiliki info antrean
+        // queue diperbarui lebih awal ketika respons memuat data queue
         if (data.request_id && data.status === 'queued') {
           setTelemetry(prev => {
             const alreadyExists = prev.queue.some(q => q.request_id === data.request_id);
@@ -234,7 +234,7 @@ export const TelemetryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
             };
           });
         }
-        // Segera refresh telemetri via HTTP untuk sinkronisasi penuh
+        // Telemetri disegarkan melalui HTTP untuk sinkronisasi penuh
         refreshTelemetry();
         return { success: true, data, status: res.status };
       } else {
@@ -245,10 +245,10 @@ export const TelemetryProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     }
   };
 
-  // Cancel Request function
+  // Membatalkan request panggilan
   const cancelRequest = async (requestId: number) => {
     try {
-      // Optimistic remove
+      // queue dihapus lebih awal sebelum respons diterima
       setTelemetry(prev => ({
         ...prev,
         queue: prev.queue.filter(q => q.request_id !== requestId)

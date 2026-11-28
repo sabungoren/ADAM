@@ -1,13 +1,13 @@
-# Project A.D.A.M - Backend Gateway (Golang)
+# Project ADAM - gateway (Go)
 
-Gateway server dan bridge MQTT untuk mengorkestrasi armada robot *Autonomous Mobile Robot (AMR)* tempat sampah otomatis.
+Gateway dan bridge MQTT untuk mengorkestrasi armada robot *Autonomous Mobile robot (AMR)* Trash bin otomatis.
 
 ## Fitur Utama
 * **REST API & SSE**: Endpoint `/api/call`, `/save`, `/graph.bin`, `/events` (Server-Sent Events untuk streaming telemetri).
-* **Database SQLite WAL**: Persistensi akun admin, sesi login, graf, antrean FIFO, dan log audit di `data/adam.db`.
-* **MQTT Gateway Client**: Berkomunikasi langsung dengan robot melalui topik MQTT biner (`srv/adam/moveto`, `adam/srv/*`).
-* **Embedded MQTT Broker**: Menyediakan broker MQTT lokal bawaan (port 1883 & ws 8083) sehingga sistem dapat langsung berjalan tanpa perlu install Mosquitto terpisah di lingkungan dev.
-* **Simulator Robot**: Memungkinkan pengujian menyeluruh (*end-to-end testing*) tanpa perlu perangkat keras fisik menyala.
+* **Database SQLite WAL**: Persistensi akun admin, sesi login, graf, queue FIFO, dan log audit di `data/adam.db`.
+* **MQTT gateway Client**: Berkomunikasi langsung dengan robot melalui topik MQTT biner (`srv/adam/moveto`, `adam/srv/*`).
+* **Embedded MQTT Broker**: Menyediakan broker MQTT lokal bawaan (port 1883 & ws 8083) sehingga sistem dapat langsung berjalan tanpa memerlukan broker eksternal di lingkungan pengembangan.
+* **Simulator robot**: Memungkinkan pengujian menyeluruh (*end-to-end testing*) tanpa perangkat keras fisik aktif.
 
 ## Konfigurasi (`.env`)
 ```ini
@@ -16,10 +16,10 @@ HOST=0.0.0.0
 DATABASE_PATH=./data/adam.db
 MQTT_BROKER=mqtt://127.0.0.1:1883
 MQTT_USERNAME=gateway
-MQTT_PASSWORD=adam_secret_password
-ADMIN_EMAIL=smartadam@smartadam.my.id
-ADMIN_PASSWORD=smartadam
-SESSION_SECRET=adam_super_secret_session_key_2026
+MQTT_PASSWORD=<password_broker_gateway>
+ADMIN_EMAIL=<email_admin>
+ADMIN_PASSWORD=<password_admin>
+SESSION_SECRET=<secret_sesi>
 CORS_ORIGIN=http://localhost:5193
 EMBEDDED_MQTT=true
 ```
@@ -27,8 +27,8 @@ EMBEDDED_MQTT=true
 ## Menjalankan Server
 ```bash
 go run main.go
-# Atau jalankan binary yang sudah di-compile:
-./adam-gateway.exe
+# Atau jalankan biner yang telah dikompilasi:
+./adam-gateway
 ```
-Server akan aktif di `http://localhost:5194`.
+Server aktif di `http://localhost:5194`.
 

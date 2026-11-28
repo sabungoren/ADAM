@@ -19,20 +19,20 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// Three attempts, then wait 10 s before the automatic reconnect tries again
+// Tiga percobaan, lalu tunggu 10 detik sebelum koneksi ulang otomatis mencoba lagi.
 #define WIFI_STA_MAXIMUM_RETRY 3
 #define WIFI_RECONNECT_DELAY_US (10 * 1000 * 1000)
 
-// FreeRTOS event group to signal when we are connected
+// Event group FreeRTOS untuk memberi sinyal saat terhubung.
 static EventGroupHandle_t s_wifi_events;
 static esp_netif_t* s_netif;
 
-// One-shot timer to delay the reconnect after WIFI_STA_MAXIMUM_RETRY failed
+// Timer satu kali untuk menunda koneksi ulang setelah WIFI_STA_MAXIMUM_RETRY gagal.
 static esp_timer_handle_t s_reconnect_timer;
 
-// The event group allows multiple bits for each event, but we only care about two:
-// - we are connected to the AP with an IP
-// - we failed to connect after the maximum amount of retries
+// Event group mendukung beberapa bit per event, tetapi kita hanya peduli pada dua:
+// - terhubung ke AP dengan IP
+// - gagal terhubung setelah jumlah percobaan maksimum
 #define WIFI_CONNECTED_BIT BIT0
 #define WIFI_FAIL_BIT BIT1
 
@@ -99,15 +99,15 @@ esp_err_t wifi_init_sta(void) {
                                                             &instance_lost_ip),
                         TAG, "Failed to register WiFi handler for lost IP event");
 
-    // The STA credentials live in the NVS blob (nvs.net80211), not in the
-    // firmware: no set_config() here, the driver reads it from NVS on start.
+    // Kredensial STA berada di blob NVS (nvs.net80211), bukan di
+    // firmware: tidak ada set_config() di sini, driver membacanya dari NVS saat mulai.
     wifi_config_t config = {0};
 
     ESP_RETURN_ON_ERROR(esp_wifi_set_mode(WIFI_MODE_STA), TAG, "Failed to set WiFi mode");
     ESP_RETURN_ON_ERROR(esp_wifi_get_config(WIFI_IF_STA, &config), TAG, "Failed to get WiFi config");
 
-    // A blank SSID means the NVS partition was never provisioned; connecting
-    // would just burn the retries and wait out the fetch timeout.
+    // SSID kosong berarti partisi NVS belum diprovisi; mencoba terhubung
+    // hanya akan menghabiskan percobaan ulang dan menunggu timeout pengambilan.
     if (config.sta.ssid[0] == '\0') {
         ESP_LOGE(TAG, "No SSID in NVS - flash the NVS partition first");
         return ESP_ERR_INVALID_STATE;
@@ -115,14 +115,14 @@ esp_err_t wifi_init_sta(void) {
 
     ESP_RETURN_ON_ERROR(esp_wifi_start(), TAG, "Failed to start WiFi");
 
-    // Wait until either the connection is established (WIFI_CONNECTED_BIT) or
-    // the connection failed for the maximum number of retries (WIFI_FAIL_BIT).
-    // The bits are set by wifi_event_handler() above.
+    // Tunggu sampai koneksi terbentuk (WIFI_CONNECTED_BIT) atau
+    // koneksi gagal setelah jumlah percobaan maksimum (WIFI_FAIL_BIT).
+    // Bit-bit diatur oleh wifi_event_handler() di atas.
     EventBits_t bits =
         xEventGroupWaitBits(s_wifi_events, WIFI_CONNECTED_BIT | WIFI_FAIL_BIT, pdFALSE, pdFALSE, portMAX_DELAY);
 
-    // xEventGroupWaitBits() returns the bits before the call returned, hence we
-    // can test which event actually happened.
+    // xEventGroupWaitBits() mengembalikan bit sebelum pemanggilan kembali, sehingga kita
+    // dapat menguji event mana yang benar-benar terjadi.
     if (bits & WIFI_CONNECTED_BIT) {
         return ESP_OK;
     } else if (bits & WIFI_FAIL_BIT) {
@@ -152,8 +152,8 @@ bool wifi_wait_connected(uint32_t timeout_ms) {
             return false;
         }
 
-        // A disconnect or lost-IP event may race with a previously observed bit.
-        // Require both an active AP association and a nonzero netif IPv4 address.
+        // Event disconnect atau lost-IP dapat balapan dengan bit yang sebelumnya teramati.
+        // Memerlukan asosiasi AP aktif dan alamat IPv4 netif yang bukan nol.
         wifi_ap_record_t ap_info;
         esp_netif_ip_info_t ip_info;
         if (esp_wifi_sta_get_ap_info(&ap_info) == ESP_OK && s_netif != NULL &&

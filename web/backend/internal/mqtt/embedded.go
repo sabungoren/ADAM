@@ -14,20 +14,20 @@ type EmbeddedBroker struct {
 }
 
 func StartEmbeddedBroker() (*EmbeddedBroker, error) {
-	// Check if port 1883 is already in use
+	// Memeriksa apakah port 1883 sudah digunakan.
 	ln, err := net.Listen("tcp", "127.0.0.1:1883")
 	if err != nil {
-		log.Printf("[MQTT Broker] Port 1883 sudah digunakan oleh layanan eksternal (misal: Mosquitto). Melewati embedded broker.")
+		log.Printf("[MQTT Broker] Port 1883 sudah digunakan oleh broker eksternal. Melewati embedded broker.")
 		return nil, nil
 	}
 	ln.Close()
 
 	server := mqttserver.New(nil)
 
-	// Allow all connections in embedded dev mode
+	// Mengizinkan semua koneksi pada broker tertanam.
 	_ = server.AddHook(new(auth.AllowHook), nil)
 
-	// TCP Listener for MQTT
+	// Pendengar TCP untuk MQTT.
 	tcp := listeners.NewTCP(listeners.Config{
 		ID:      "tcp-1883",
 		Address: "0.0.0.0:1883",
@@ -37,7 +37,7 @@ func StartEmbeddedBroker() (*EmbeddedBroker, error) {
 		return nil, err
 	}
 
-	// WebSocket Listener on 8083 as defined in docs/10-deployment.md
+	// Pendengar WebSocket pada port 8083 untuk koneksi browser.
 	wsLn, err := net.Listen("tcp", "0.0.0.0:8083")
 	if err == nil {
 		wsLn.Close()

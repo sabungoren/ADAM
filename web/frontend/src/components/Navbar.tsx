@@ -25,7 +25,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, onSelectTab }) => {
   const { isAdmin } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  // Dynamic battery icon and styling
+  // Ikon dan gaya battery mengikuti daya yang tersisa
   const getBatteryStyle = () => {
     if (telemetry.battery <= 20) {
       return {
@@ -54,7 +54,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, onSelectTab }) => {
     <header className="sticky top-0 z-40 bg-dark-900 border-b border-dark-800">
       <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-14 sm:h-16">
-          {/* Ujung Kiri: Logo & Nama Project */}
+          {/* Logo dan nama proyek */}
           <div 
             className="flex items-center space-x-2 sm:space-x-2.5 cursor-pointer select-none"
             onClick={() => handleSelectTab('home')}
@@ -63,11 +63,11 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, onSelectTab }) => {
               <Navigation className="w-4 h-4" />
             </div>
             <div className="flex items-center space-x-1.5">
-              <span className="hidden sm:inline font-extrabold text-sm sm:text-base tracking-wide text-white">Project A.D.A.M</span>
+              <span className="hidden sm:inline font-extrabold text-sm sm:text-base tracking-wide text-white">Project ADAM</span>
             </div>
           </div>
 
-          {/* Navigasi Desktop (Tengah) */}
+          {/* Navigasi desktop di tengah */}
           <nav className="hidden md:flex items-center space-x-1 bg-dark-950 p-1 rounded-xl border border-dark-800">
             <button
               onClick={() => handleSelectTab('home')}
@@ -78,7 +78,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, onSelectTab }) => {
               }`}
             >
               <Compass className="w-4 h-4" />
-              <span>Peta & Panggilan</span>
+              <span>graph & Panggilan</span>
             </button>
 
             <button
@@ -94,10 +94,10 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, onSelectTab }) => {
                   ? 'bg-cyan-500 text-dark-950 shadow-sm font-bold'
                   : 'text-gray-300 hover:text-white hover:bg-dark-800'
               }`}
-              title={!isAdmin ? 'Akses Khusus Administrator (Perlu Login)' : 'Graph Editor'}
+              title={!isAdmin ? 'Akses khusus admin (perlu login)' : 'graph editor'}
             >
               <PenTool className="w-4 h-4" />
-              <span>Graph Editor</span>
+              <span>graph editor</span>
               {!isAdmin && <Lock className="w-3 h-3 text-amber-400" />}
             </button>
 
@@ -114,9 +114,9 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, onSelectTab }) => {
             </button>
           </nav>
 
-          {/* Sisi Kanan: Icon WiFi, Icon Baterai, dan Hamburger Menu */}
+          {/* Ikon koneksi, battery, dan menu di edge kanan */}
           <div className="flex items-center space-x-2 sm:space-x-2.5">
-            {/* 1. Icon WiFi (Online / Stale / Offline) */}
+            {/* Ikon status koneksi: online, data lama, offline */}
             <div
               className={`flex items-center justify-center w-8 h-8 sm:w-auto sm:px-2.5 sm:py-1 rounded-lg text-xs border ${
                 telemetry.online && telemetry.fresh
@@ -143,13 +143,13 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, onSelectTab }) => {
               </span>
             </div>
 
-            {/* 2. Icon Baterai Dinamis */}
+            {/* Ikon battery dinamis */}
             {(() => {
               const bStyle = getBatteryStyle();
               return (
                 <div 
                   className={`flex items-center space-x-1 px-2 py-1 rounded-lg text-xs border font-mono font-bold transition-colors ${bStyle.badge}`}
-                  title={`Daya Baterai Robot: ${telemetry.battery}%`}
+                  title={`Baterai robot: ${telemetry.battery}%`}
                 >
                   {bStyle.icon}
                   <span>{telemetry.battery}%</span>
@@ -157,7 +157,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, onSelectTab }) => {
               );
             })()}
 
-            {/* 3. Hamburger Menu Button (Ujung Kanan di Mobile) */}
+            {/* Tombol menu di edge kanan untuk tampilan mobile */}
             <div className="md:hidden">
               <button
                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
@@ -171,7 +171,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, onSelectTab }) => {
         </div>
       </div>
 
-      {/* Dropdown Mobile Navigation Menu */}
+      {/* Menu navigasi mobile */}
       {mobileMenuOpen && (
         <div className="md:hidden bg-dark-900 border-b border-dark-800 px-4 py-3 space-y-2 animate-fadeIn">
           <button
@@ -183,7 +183,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, onSelectTab }) => {
             }`}
           >
             <Compass className="w-4 h-4 flex-shrink-0" />
-            <span>Peta & Panggilan Armada</span>
+            <span>graph & Panggilan Armada</span>
           </button>
 
           <button
@@ -202,7 +202,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, onSelectTab }) => {
           >
             <div className="flex items-center space-x-3">
               <PenTool className="w-4 h-4 flex-shrink-0" />
-              <span>Graph Editor (Desain Peta)</span>
+              <span>graph editor (desain graph)</span>
             </div>
             {!isAdmin && (
               <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 flex items-center space-x-1">

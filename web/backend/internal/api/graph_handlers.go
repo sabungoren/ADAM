@@ -20,11 +20,11 @@ func NewGraphHandler(database *db.DB, hub *sse.Hub) *GraphHandler {
 	return &GraphHandler{database: database, hub: hub}
 }
 
-// GetGraphBin serves the 676-byte binary graph for the ESP32 robot
+// GetGraphBin menyajikan graph biner 676 byte untuk robot ESP32.
 func (h *GraphHandler) GetGraphBin(w http.ResponseWriter, r *http.Request) {
 	g, matrixBlob, err := h.database.GetActiveGraph()
 	if err != nil || len(matrixBlob) != graph.TotalBytes {
-		http.Error(w, "Graf belum tersedia", http.StatusNotFound)
+		http.Error(w, "graph belum tersedia", http.StatusNotFound)
 		return
 	}
 
@@ -35,25 +35,25 @@ func (h *GraphHandler) GetGraphBin(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(matrixBlob)
 }
 
-// GetGraphJSON serves active graph JSON for the web canvas/editor
+// GetGraphJSON menyajikan graf aktif dalam format JSON untuk editor web.
 func (h *GraphHandler) GetGraphJSON(w http.ResponseWriter, r *http.Request) {
 	g, _, err := h.database.GetActiveGraph()
 	if err != nil {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "Graf belum tersedia"})
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "graph belum tersedia"})
 		return
 	}
 
 	writeJSON(w, http.StatusOK, g)
 }
 
-// SaveGraph handles POST /save (Admin only)
+// SaveGraph menangani POST /save (khusus admin).
 func (h *GraphHandler) SaveGraph(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Metode tidak diizinkan", http.StatusMethodNotAllowed)
 		return
 	}
 
-	// 1. Prerequisite check: Maintenance must be enabled
+	// 1. Memeriksa prasyarat: mode pemeliharaan harus aktif.
 	if !h.database.GetMaintenance() {
 		writeJSON(w, http.StatusConflict, map[string]string{
 			"error": "maintenance",
@@ -62,27 +62,27 @@ func (h *GraphHandler) SaveGraph(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 2. Prerequisite check: No active or queued requests
+	// 2. Memeriksa prasyarat: tidak boleh ada request aktif atau dalam queue.
 	hasRequests, err := h.database.HasActiveOrQueuedRequests()
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Gagal memeriksa antrean"})
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Gagal memeriksa queue"})
 		return
 	}
 	if hasRequests {
 		writeJSON(w, http.StatusConflict, map[string]string{
 			"error": "active_request_or_queue_not_empty",
-			"message": "Antrean harus kosong dan tidak boleh ada job aktif saat menyimpan graf",
+			"message": "queue harus kosong dan tidak boleh ada job aktif saat menyimpan graph",
 		})
 		return
 	}
 
 	var input graph.GraphData
 	if err := json.NewDecoder(r.Body).Decode(&input); err != nil {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Format JSON graf tidak valid"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Format JSON graph tidak valid"})
 		return
 	}
 
-	// Validate graph topology
+	// Memvalidasi topologi graf.
 	if err := graph.ValidateGraph(&input); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{
 			"error": "invalid_graph",
@@ -93,7 +93,7 @@ func (h *GraphHandler) SaveGraph(w http.ResponseWriter, r *http.Request) {
 
 	graph.Normalize(&input)
 
-	// Build 676-byte matrix
+	// Membangun matrix 676 byte.
 	matrix, err := graph.BuildMatrix(&input)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]string{
@@ -105,16 +105,16 @@ func (h *GraphHandler) SaveGraph(w http.ResponseWriter, r *http.Request) {
 
 	newVersion, err := h.database.SaveNewGraph(&input, matrix)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Gagal menyimpan versi graf ke database"})
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Gagal menyimpan versi graph ke database"})
 		return
 	}
 
 	_ = h.database.AddLog("info", "graph.saved", nil, nil, "", fmt.Sprintf("Versi graf baru dibuat: v%d (nodes: %d, edges: %d)", newVersion, len(input.Nodes), len(input.Edges)))
 
-	// Broadcast graph update
+	// Menyiarkan pembaruan graph.
 	h.hub.Broadcast("graph_update", map[string]interface{}{
 		"gateway_version": newVersion,
-		"ready":           false, // Pending robot reboot/reset
+		"ready":           false, // Menunggu reboot atau reset robot.
 	})
 
 	writeJSON(w, http.StatusOK, map[string]interface{}{
@@ -125,11 +125,11 @@ func (h *GraphHandler) SaveGraph(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// GetVersions handles GET /api/admin/graph/versions
+// GetVersions menangani GET /api/admin/graph/versions.
 func (h *GraphHandler) GetVersions(w http.ResponseWriter, r *http.Request) {
 	versions, err := h.database.GetGraphVersions()
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Gagal membaca riwayat graf"})
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Gagal membaca riwayat graph"})
 		return
 	}
 
@@ -142,9 +142,9 @@ type RollbackRequest struct {
 	Version int `json:"version"`
 }
 
-// RollbackGraph handles POST /api/admin/graph/rollback
+// RollbackGraph menangani POST /api/admin/graph/rollback.
 func (h *GraphHandler) RollbackGraph(w http.ResponseWriter, r *http.Request) {
-	// Prerequisite checks
+	// Memeriksa prasyarat.
 	if !h.database.GetMaintenance() {
 		writeJSON(w, http.StatusConflict, map[string]string{"error": "Mode maintenance harus aktif sebelum rollback"})
 		return
@@ -152,13 +152,13 @@ func (h *GraphHandler) RollbackGraph(w http.ResponseWriter, r *http.Request) {
 
 	hasRequests, _ := h.database.HasActiveOrQueuedRequests()
 	if hasRequests {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "Antrean harus kosong sebelum rollback"})
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "queue harus kosong sebelum rollback"})
 		return
 	}
 
 	var req RollbackRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Version <= 0 {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Versi target tidak valid"})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "versi target tidak valid"})
 		return
 	}
 

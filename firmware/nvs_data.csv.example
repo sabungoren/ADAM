@@ -1,8 +1,8 @@
 key,type,encoding,value
 nvs.net80211,namespace,,
 opmode,data,u8,1
-sta.ssid,data,blob_sz_fill(32;0x00),myssid
-sta.pswd,data,blob_fill(64;0x00),mypassword
+sta.ssid,data,blob_sz_fill(32;0x00),NOT_CONFIGURED
+sta.pswd,data,blob_fill(64;0x00),NOT_CONFIGURED
 bssid.set,data,u8,0
 sta.lis_intval,data,u16,3
 sta.scan_method,data,u8,1
@@ -16,8 +16,8 @@ sta.trans_d,data,u8,0
 sta.sae_h2e,data,u8,0
 sta.sae_pk_mode,data,u8,0
 mqtt,namespace,,
-mqtt.uri,data,string,wss://my-mqtt-broker:8883/mqtt
-mqtt.username,data,string,username
-mqtt.password,data,string,somethingsecret
+mqtt.uri,data,string,wss://broker.example.invalid:8883/mqtt
+mqtt.username,data,string,not-configured
+mqtt.password,data,string,not-configured
 server,namespace,,
-server.url,data,string,https://my-server.com
+server.url,data,string,https://gateway.example.invalid

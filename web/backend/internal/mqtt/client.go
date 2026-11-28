@@ -16,7 +16,7 @@ type RobotState struct {
 	sync.RWMutex
 	Online        bool      `json:"online"`
 	LastHeartbeat time.Time `json:"last_heartbeat"`
-	Status        string    `json:"status"` // IDLE, MOVING, DWELL, ERROR
+	Status        string    `json:"status"` // Status: IDLE, MOVING, DWELL, atau ERROR.
 	CurrentNode   string    `json:"current"`
 	NextNode      string    `json:"next"`
 	Battery       int       `json:"battery"`
@@ -98,24 +98,24 @@ func (gc *GatewayClient) Connect() error {
 	opts.SetAutoReconnect(true)
 
 	opts.SetOnConnectHandler(func(c pahomqtt.Client) {
-		log.Printf("[MQTT Gateway] Terhubung ke broker MQTT: %s", gc.brokerURL)
+		log.Printf("[MQTT gateway] Terhubung ke broker MQTT: %s", gc.brokerURL)
 		gc.subscribeAll(c)
 	})
 
 	opts.SetConnectionLostHandler(func(c pahomqtt.Client, err error) {
-		log.Printf("[MQTT Gateway] Koneksi terputus: %v. Mencoba rekoneksi...", err)
+		log.Printf("[MQTT gateway] Koneksi terputus: %v. Mencoba rekoneksi...", err)
 	})
 
 	client := pahomqtt.NewClient(opts)
 	token := client.Connect()
 	if token.Wait() && token.Error() != nil {
-		log.Printf("[MQTT Gateway] Gagal konek awal ke %s: %v (akan dicoba berkala di background)", gc.brokerURL, token.Error())
+		log.Printf("[MQTT gateway] Gagal konek awal ke %s: %v (akan dicoba berkala di background)", gc.brokerURL, token.Error())
 		go gc.backgroundConnect(client)
 	} else {
 		gc.client = client
 	}
 
-	// Heartbeat monitoring loop
+	// Memantau kesegaran heartbeat secara berkala.
 	go gc.monitorFreshness()
 
 	return nil
@@ -133,7 +133,7 @@ func (gc *GatewayClient) backgroundConnect(client pahomqtt.Client) {
 			token := client.Connect()
 			if token.Wait() && token.Error() == nil {
 				gc.client = client
-				log.Println("[MQTT Gateway] Berhasil terhubung ke broker MQTT di background!")
+				log.Println("[MQTT gateway] Berhasil terhubung ke broker MQTT di background!")
 				return
 			}
 		}
@@ -146,9 +146,9 @@ func (gc *GatewayClient) subscribeAll(c pahomqtt.Client) {
 		gc.handleIncomingMessage(msg.Topic(), msg.Payload())
 	})
 	if token.Wait() && token.Error() != nil {
-		log.Printf("[MQTT Gateway] Gagal subscribe ke %s: %v", topic, token.Error())
+		log.Printf("[MQTT gateway] Gagal subscribe ke %s: %v", topic, token.Error())
 	} else {
-		log.Printf("[MQTT Gateway] Berhasil subscribe ke %s", topic)
+		log.Printf("[MQTT gateway] Berhasil subscribe ke %s", topic)
 	}
 }
 
@@ -223,7 +223,7 @@ func (gc *GatewayClient) handleIncomingMessage(topic string, payload []byte) {
 	case TopicAck:
 		reqID, result, err := DecodeAck(payload)
 		if err == nil {
-			log.Printf("[MQTT Gateway] Diterima ACK: req_id=0x%04X, result=%s", reqID, AckToString(result))
+			log.Printf("[MQTT gateway] Diterima ACK: req_id=0x%04X, result=%s", reqID, AckToString(result))
 			if gc.onAck != nil {
 				gc.onAck(reqID, result)
 			}
@@ -232,7 +232,7 @@ func (gc *GatewayClient) handleIncomingMessage(topic string, payload []byte) {
 	case TopicError:
 		reqID, code, err := DecodeError(payload)
 		if err == nil {
-			log.Printf("[MQTT Gateway] Diterima ERROR: req_id=0x%04X, code=%s", reqID, ErrorToString(code))
+			log.Printf("[MQTT gateway] Diterima ERROR: req_id=0x%04X, code=%s", reqID, ErrorToString(code))
 			gc.hub.Broadcast("error_update", map[string]interface{}{
 				"req_id": reqID,
 				"code":   ErrorToString(code),
@@ -268,7 +268,7 @@ func (gc *GatewayClient) PublishMoveTo(reqID uint16, node string) error {
 	if token.WaitTimeout(3*time.Second) && token.Error() != nil {
 		return token.Error()
 	}
-	log.Printf("[MQTT Gateway] Dipublish MoveTo: req_id=0x%04X, target=%s", reqID, node)
+	log.Printf("[MQTT gateway] Dipublish MoveTo: req_id=0x%04X, target=%s", reqID, node)
 	return nil
 }
 
@@ -280,11 +280,11 @@ func (gc *GatewayClient) PublishReset() error {
 	if token.WaitTimeout(3*time.Second) && token.Error() != nil {
 		return token.Error()
 	}
-	log.Printf("[MQTT Gateway] Dipublish Reset ke robot")
+	log.Printf("[MQTT gateway] Dipublish Reset ke robot")
 	return nil
 }
 
-// KeepSimulatedAlive ensures heartbeat timestamp is kept fresh while simulation is active
+// KeepSimulatedAlive memperbarui waktu heartbeat saat simulasi aktif.
 func (gc *GatewayClient) KeepSimulatedAlive() {
 	gc.state.Lock()
 	if gc.state.Online {
@@ -293,7 +293,7 @@ func (gc *GatewayClient) KeepSimulatedAlive() {
 	gc.state.Unlock()
 }
 
-// UpdateSimulatedFields updates only specific simulated fields without overwriting others
+// UpdateSimulatedFields memperbarui hanya field yang diberikan tanpa menimpa data lain.
 func (gc *GatewayClient) UpdateSimulatedFields(online *bool, status, current, next *string, battery, trash *int, graphVersion *uint32) {
 	gc.state.Lock()
 	if online != nil {
@@ -341,7 +341,7 @@ func (gc *GatewayClient) UpdateSimulatedFields(online *bool, status, current, ne
 	curVer := gc.state.GraphVersion
 	gc.state.Unlock()
 
-	// Broadcast
+	// Menyiarkan status telemetri ke klien.
 	gc.hub.Broadcast("online_update", curOnline)
 	gc.hub.Broadcast("fresh_update", curOnline)
 	gc.hub.Broadcast("status_update", curStatus)
@@ -351,7 +351,7 @@ func (gc *GatewayClient) UpdateSimulatedFields(online *bool, status, current, ne
 	gc.hub.Broadcast("graph_update", map[string]interface{}{"robot_version": curVer})
 }
 
-// UpdateSimulatedTelemetry manual update (used for robot simulation or testing)
+// UpdateSimulatedTelemetry memperbarui telemetri secara manual untuk simulasi robot.
 func (gc *GatewayClient) UpdateSimulatedTelemetry(status, current, next string, battery, trash int, graphVersion uint32) {
 	var pOnline *bool
 	var pStatus *string
@@ -389,11 +389,11 @@ func (gc *GatewayClient) UpdateSimulatedTelemetry(status, current, next string, 
 	gc.UpdateSimulatedFields(pOnline, pStatus, pCur, pNext, pBat, pTrash, pVer)
 }
 
-// SimulateRobotFlow generates realistic robot response traversing the graph node-by-node along connected edges
+// SimulateRobotFlow menyimulasikan pergerakan robot dari node ke node mengikuti edge yang terhubung.
 func (gc *GatewayClient) SimulateRobotFlow(reqID uint16, targetNode string, g *graph.GraphData) {
 	go func() {
 		time.Sleep(500 * time.Millisecond)
-		// 1. Send Ack ACCEPTED
+		// 1. Mengirim ACK ACCEPTED.
 		if gc.onAck != nil {
 			gc.onAck(reqID, AckAccepted)
 		}
@@ -408,40 +408,40 @@ func (gc *GatewayClient) SimulateRobotFlow(reqID uint16, targetNode string, g *g
 			cur = "A"
 		}
 
-		// Calculate optimal path along connected edges (fewest hops, lowest weight)
+		// Menentukan path optimal pada edge yang terhubung (jumlah hop minimum, weight terkecil).
 		path := graph.FindShortestPath(g, cur, targetNode)
-		log.Printf("[Simulation] Rute armada dari Node %s ke Node %s: %v", cur, targetNode, path)
+		log.Printf("[Simulation] path armada dari node %s ke node %s: %v", cur, targetNode, path)
 
-		// Kurangi baterai 1% per perjalanan (minimum 5%)
+		// Mengurangi battery 1% per perpindahan (minimum 5%).
 		if bat > 5 {
 			bat -= 1
 		}
 
-		// 2. Bergerak tahap demi tahap (hop-by-hop) melewati node yang saling terhubung langsung
+		// 2. Bergerak tahap demi tahap melalui node yang terhubung langsung.
 		stMoving := "MOVING"
 		for i := 0; i < len(path)-1; i++ {
 			u := path[i]
 			v := path[i+1]
-			log.Printf("[Simulation] Bergerak dari Node %s menuju Node %s", u, v)
+			log.Printf("[Simulation] Bergerak dari node %s menuju node %s", u, v)
 			gc.UpdateSimulatedFields(nil, &stMoving, &u, &v, &bat, nil, nil)
 			time.Sleep(2 * time.Second)
 		}
 
-		// 3. Tiba di target dan Dwell (tutup terbuka untuk buang sampah)
+		// 3. Tiba di node target dan berstatus DWELL dengan wadah terbuka.
 		stDwell := "DWELL"
 		emptyNext := ""
-		log.Printf("[Simulation] Tiba di target Node %s (DWELL - Tutup Terbuka)", targetNode)
+		log.Printf("[Simulation] Tiba di target node %s (DWELL - Tutup Terbuka)", targetNode)
 		gc.UpdateSimulatedFields(nil, &stDwell, &targetNode, &emptyNext, nil, nil, nil)
 		time.Sleep(3 * time.Second)
 
-		// 4. Tutup wadah tertutup, sampah bertambah 3% (maks 100%)
+		// 4. Menutup wadah dan menambah kapasitas sampah 3% (maksimal 100%).
 		if tr < 98 {
 			tr += 3
 		}
 
-		// 5. Selesai, kembali ke status IDLE di node target
+		// 5. Selesai dan kembali ke status IDLE di node target.
 		stIdle := "IDLE"
-		log.Printf("[Simulation] Selesai di Node %s (IDLE - Siap melayani)", targetNode)
+		log.Printf("[Simulation] Selesai di node %s (IDLE - Siap melayani)", targetNode)
 		gc.UpdateSimulatedFields(nil, &stIdle, &targetNode, &emptyNext, nil, &tr, nil)
 	}()
 }

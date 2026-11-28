@@ -61,13 +61,13 @@ func (h *Hub) run() {
 				select {
 				case client <- msg:
 				default:
-					// Slow client
+					// Klien lambat; pesan dilewati.
 				}
 			}
 			h.RUnlock()
 
 		case <-ticker.C:
-			// Heartbeat comment event to keep SSE open through proxies
+			// Mengirim heartbeat untuk menjaga koneksi SSE tetap terbuka melalui proxy.
 			h.Broadcast("heartbeat", time.Now().Unix())
 		}
 	}
@@ -99,7 +99,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request, getSnapshot func
 		h.unregister <- client
 	}()
 
-	// Send initial snapshot
+	// Mengirim snapshot awal.
 	if getSnapshot != nil {
 		snap := getSnapshot()
 		data, err := json.Marshal(snap)
@@ -120,7 +120,7 @@ func (h *Hub) ServeHTTP(w http.ResponseWriter, r *http.Request, getSnapshot func
 			}
 			data, err := json.Marshal(msg.Data)
 			if err != nil {
-				log.Printf("[SSE] Error serialize event %s: %v", msg.Event, err)
+				log.Printf("[SSE] error serialize event %s: %v", msg.Event, err)
 				continue
 			}
 			fmt.Fprintf(w, "event: %s\ndata: %s\n\n", msg.Event, data)

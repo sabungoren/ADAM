@@ -70,14 +70,14 @@ func Open(dbPath string) (*DB, error) {
 		return nil, fmt.Errorf("gagal membuka database: %w", err)
 	}
 
-	conn.SetMaxOpenConns(1) // Single writer for SQLite
+	conn.SetMaxOpenConns(1) // Satu penulis untuk SQLite.
 
 	if _, err := conn.Exec(SchemaSQL); err != nil {
 		conn.Close()
 		return nil, fmt.Errorf("gagal inisialisasi schema: %w", err)
 	}
 
-	// Auto-migration for positions_json
+	// Menambahkan kolom positions_json jika belum ada.
 	_, _ = conn.Exec("ALTER TABLE graph_versions ADD COLUMN positions_json TEXT DEFAULT '{}'")
 
 	d := &DB{conn: conn}
@@ -92,7 +92,7 @@ func (d *DB) Conn() *sql.DB {
 	return d.conn
 }
 
-// SeedAdmin ensures the default admin exists
+// SeedAdmin memastikan akun admin default tersedia.
 func (d *DB) SeedAdmin(email, password string) error {
 	var count int
 	err := d.conn.QueryRow("SELECT COUNT(*) FROM admins WHERE email = ?", email).Scan(&count)
@@ -112,7 +112,7 @@ func (d *DB) SeedAdmin(email, password string) error {
 	return err
 }
 
-// GetAdminByEmail fetches admin record
+// GetAdminByEmail mengambil data admin berdasarkan email.
 func (d *DB) GetAdminByEmail(email string) (*Admin, error) {
 	var a Admin
 	err := d.conn.QueryRow("SELECT id, email, password_hash, created_at FROM admins WHERE email = ?", email).
@@ -123,7 +123,7 @@ func (d *DB) GetAdminByEmail(email string) (*Admin, error) {
 	return &a, nil
 }
 
-// Sessions
+// HashToken menghasilkan hash SHA-256 dari token session.
 func HashToken(token string) string {
 	sum := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(sum[:])
@@ -152,7 +152,7 @@ func (d *DB) ValidateSession(sessionID, token string) (*Admin, error) {
 	}
 	if time.Now().After(expiresAt) {
 		_ = d.DeleteSession(sessionID)
-		return nil, errors.New("sesi kedaluwarsa")
+		return nil, errors.New("session kedaluwarsa")
 	}
 	return &a, nil
 }
@@ -162,7 +162,7 @@ func (d *DB) DeleteSession(sessionID string) error {
 	return err
 }
 
-// Maintenance Mode
+// GetMaintenance mengambil status mode pemeliharaan.
 func (d *DB) GetMaintenance() bool {
 	var val string
 	err := d.conn.QueryRow("SELECT value FROM settings WHERE key = 'maintenance_mode'").Scan(&val)
@@ -182,7 +182,7 @@ func (d *DB) SetMaintenance(enabled bool) error {
 	return err
 }
 
-// Active Graph
+// GetActiveGraph mengambil graf aktif beserta matriksnya.
 func (d *DB) GetActiveGraph() (*graph.GraphData, []byte, error) {
 	var version int
 	err := d.conn.QueryRow("SELECT version FROM graph WHERE id = 1").Scan(&version)
@@ -297,7 +297,7 @@ func (d *DB) RollbackGraph(targetVersion int) (int, error) {
 	err := d.conn.QueryRow("SELECT node_count, edge_count, nodes_json, edges_json, matrix_blob, COALESCE(positions_json, '{}') FROM graph_versions WHERE version = ?", targetVersion).
 		Scan(&nodeCount, &edgeCount, &nodesJSON, &edgesJSON, &matrixBlob, &positionsJSON)
 	if err != nil {
-		return 0, fmt.Errorf("versi graf target %d tidak ditemukan: %w", targetVersion, err)
+		return 0, fmt.Errorf("versi graph target %d tidak ditemukan: %w", targetVersion, err)
 	}
 
 	tx, err := d.conn.Begin()
@@ -332,7 +332,7 @@ func (d *DB) RollbackGraph(targetVersion int) (int, error) {
 	return newVersion, nil
 }
 
-// Queue & Requests
+// HasActiveOrQueuedRequests memeriksa keberadaan request aktif atau dalam queue.
 func (d *DB) HasActiveOrQueuedRequests() (bool, error) {
 	var count int
 	err := d.conn.QueryRow("SELECT COUNT(*) FROM requests WHERE status IN ('queued', 'dispatched', 'serving')").Scan(&count)
@@ -504,7 +504,7 @@ func (d *DB) GetAllActiveQueue() ([]RequestView, error) {
 	return list, nil
 }
 
-// Logs
+// AddLog menyimpan entri log baru.
 func (d *DB) AddLog(level, event string, requestID *int64, reqID *int, code, message string) error {
 	_, err := d.conn.Exec(`INSERT INTO logs (level, event, request_id, req_id, code, message) 
 		VALUES (?, ?, ?, ?, ?, ?)`, level, event, requestID, reqID, code, message)

@@ -16,7 +16,7 @@ import {
 export const QuickCall: React.FC = () => {
   const { telemetry, graph, callNode, cancelRequest } = useTelemetry();
 
-  // If path is /cmd/B, extract 'B' or default to first active node
+  // node awal diambil dari daftar node aktif
   const activeNodes = graph?.nodes || ['A', 'B', 'C'];
   const [selectedNode, setSelectedNode] = useState<string>(activeNodes[0] || 'A');
   const [calling, setCalling] = useState(false);
@@ -38,14 +38,14 @@ export const QuickCall: React.FC = () => {
     }
   };
 
-  // Check if this node is currently queued or in progress
+  // Memeriksa status queue node terpilih
   const activeReq = telemetry.queue.find(q => q.node === selectedNode);
   const isRobotAtThisNode = telemetry.pos.current === selectedNode && !telemetry.pos.next && telemetry.status === 'IDLE';
   const isRobotHeadingHere = telemetry.pos.next === selectedNode;
 
   return (
     <div className="max-w-md mx-auto px-4 py-8 space-y-6">
-      {/* Header */}
+      {/* Judul halaman */}
       <div className="text-center space-y-2">
         <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-cyan-600 to-cyan-400 flex items-center justify-center mx-auto shadow-xl shadow-cyan-500/20">
           <QrCode className="w-8 h-8 text-dark-950 font-bold" />
@@ -56,10 +56,10 @@ export const QuickCall: React.FC = () => {
         </p>
       </div>
 
-      {/* Select Location / Node */}
+      {/* Pilih lokasi atau node */}
       <div className="bg-dark-900 border border-dark-700 p-4 rounded-2xl shadow-xl space-y-3">
         <label className="block text-xs font-bold text-gray-300">
-          Pilih Titik Lokasi Panggilan (Node):
+          Pilih titik lokasi panggilan (node):
         </label>
         <div className="grid grid-cols-4 gap-2">
           {activeNodes.map(nodeId => (
@@ -76,38 +76,38 @@ export const QuickCall: React.FC = () => {
                   : 'bg-dark-950 text-gray-300 border-dark-800 hover:border-dark-700'
               }`}
             >
-              Node {nodeId}
+              node {nodeId}
             </button>
           ))}
         </div>
       </div>
 
-      {/* Primary 1-Click Call Button & Status */}
+      {/* Tombol panggilan utama dan status */}
       <div className="bg-dark-900 border border-dark-700 p-6 rounded-2xl shadow-xl text-center space-y-5">
         <div className="inline-flex items-center space-x-2 px-3 py-1 rounded-full text-xs font-semibold bg-dark-950 border border-dark-800 text-cyan-400">
           <MapPin className="w-3.5 h-3.5" />
-          <span>Lokasi Terpilih: Node {selectedNode}</span>
+          <span>Lokasi terpilih: node {selectedNode}</span>
         </div>
 
-        {/* Dynamic Status message based on fleet state */}
+        {/* Status disesuaikan dengan kondisi armada */}
         {isRobotAtThisNode ? (
           <div className="bg-emerald-950/60 border border-emerald-800/80 p-4 rounded-xl text-xs text-emerald-300 space-y-1">
             <CheckCircle className="w-6 h-6 mx-auto text-emerald-400" />
-            <p className="font-bold">Robot Sudah Berada di Lokasi Ini!</p>
-            <p className="text-[11px] text-emerald-400/80">Silakan buang sampah Anda langsung ke wadah.</p>
+            <p className="font-bold">robot sudah berada di lokasi ini.</p>
+            <p className="text-[11px] text-emerald-400/80">Silakan buang sampah Anda langsung ke tempat sampah.</p>
           </div>
         ) : isRobotHeadingHere ? (
           <div className="bg-cyan-950/60 border border-cyan-800/80 p-4 rounded-xl text-xs text-cyan-300 space-y-1">
             <Bot className="w-6 h-6 mx-auto text-cyan-400 animate-bounce" />
-            <p className="font-bold">Robot Sedang Menuju ke Lokasi Ini!</p>
+            <p className="font-bold">robot sedang menuju ke lokasi ini.</p>
             <p className="text-[11px] text-cyan-400/80">Harap menunggu beberapa saat.</p>
           </div>
         ) : activeReq ? (
           <div className="bg-cyan-950/60 border border-cyan-800/80 p-4 rounded-xl text-xs text-cyan-300 space-y-2">
             <Clock className="w-6 h-6 mx-auto text-cyan-400" />
-            <p className="font-bold">Rute ke Node {selectedNode} Sudah Dijadwalkan!</p>
+            <p className="font-bold">path ke node {selectedNode} sudah dijadwalkan.</p>
             <p className="text-[11px] text-cyan-400/80">
-              Posisi Antrean: #{activeReq.queue_position || 1} (Status: {activeReq.status})
+              Posisi queue: #{activeReq.queue_position || 1} (status: {activeReq.status})
             </p>
             {activeReq.status === 'queued' && (
               <button
@@ -120,7 +120,7 @@ export const QuickCall: React.FC = () => {
             )}
           </div>
         ) : (
-          /* Large Call Button */
+          /* Tombol panggilan utama */
           <button
             onClick={handleCall}
             disabled={calling || telemetry.trash >= 95 || telemetry.maintenance}
@@ -143,11 +143,11 @@ export const QuickCall: React.FC = () => {
           </button>
         )}
 
-        {/* Rejection / Warning messages */}
+        {/* Pesan penolakan dan peringatan */}
         {telemetry.trash >= 95 && (
           <div className="flex items-center space-x-2 text-xs text-rose-400 bg-rose-950/40 border border-rose-800/60 p-3 rounded-xl text-left">
             <AlertTriangle className="w-5 h-5 flex-shrink-0" />
-            <span>Tempat sampah robot penuh (≥95%). Robot sedang menunggu pengosongan di Home A.</span>
+            <span>Tempat sampah robot penuh {'>=95%'}. Robot sedang menunggu pengosongan di Home A.</span>
           </div>
         )}
 
@@ -173,13 +173,13 @@ export const QuickCall: React.FC = () => {
             </p>
             <p className="text-[11px] text-gray-300">
               ID: {lastResponse.request_id || '-'} | Status: {lastResponse.status}
-              {lastResponse.queue_position && ` | Antrean ke: #${lastResponse.queue_position}`}
+              {lastResponse.queue_position && ` | queue ke: #${lastResponse.queue_position}`}
             </p>
           </div>
         )}
       </div>
 
-      {/* Fleet Telemetry Info Card */}
+      {/* Kartu info telemetri armada */}
       <div className="bg-dark-900 border border-dark-700 p-4 rounded-2xl shadow-xl space-y-3">
         <h4 className="font-bold text-xs uppercase tracking-wider text-gray-400 border-b border-dark-800 pb-2">
           Status Armada Terkini
@@ -191,11 +191,11 @@ export const QuickCall: React.FC = () => {
           </div>
           <div className="flex items-center space-x-2 text-gray-300">
             <MapPin className="w-4 h-4 text-cyan-400" />
-            <span>Posisi: <strong className="text-white">Node {telemetry.pos.current}</strong></span>
+            <span>Posisi: <strong className="text-white">node {telemetry.pos.current}</strong></span>
           </div>
           <div className="flex items-center space-x-2 text-gray-300">
             <Battery className="w-4 h-4 text-emerald-400" />
-            <span>Baterai: <strong className="text-white">{telemetry.battery}%</strong></span>
+            <span>battery: <strong className="text-white">{telemetry.battery}%</strong></span>
           </div>
           <div className="flex items-center space-x-2 text-gray-300">
             <Trash2 className="w-4 h-4 text-amber-400" />

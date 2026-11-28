@@ -39,15 +39,15 @@ static QueueHandle_t s_msg_queue;
 
 static esp_mqtt_client_handle_t s_client;
 
-// The only periodic messages of the protocol (spec 07.4), low priority so it
-// never disturbs the MQTT socket task.
+// Satu-satunya pesan periodik protokol, dengan prioritas rendah agar tidak
+// mengganggu tugas soket MQTT.
 static void mqtt_telemetry_task(void* pvParameters) {
     TickType_t last_battery = xTaskGetTickCount();
     for (;;) {
-        // Send the online heartbeat every 10 seconds
+        // Kirim heartbeat online setiap 10 detik.
         mqtt_publish_u8(MQTT_ONLINE_TOPIC, 0x01, 1, true);
 
-        // Send the battery level every 30 seconds
+        // Kirim level baterai setiap 30 detik.
         TickType_t now = xTaskGetTickCount();
         if ((now - last_battery) >= pdMS_TO_TICKS(BATTERY_INTERVAL_MS)) {
             last_battery = now;
@@ -59,8 +59,8 @@ static void mqtt_telemetry_task(void* pvParameters) {
     }
 }
 
-// online = 0 before a clean disconnect; the LWT only covers abnormal ones
-// (spec 06.4). Registered as an esp_restart() shutdown handler, the delay flushes it.
+// Mempublikasikan online = 0 sebelum pemutusan bersih; LWT hanya menangani pemutusan abnormal.
+// Didaftarkan sebagai handler shutdown esp_restart(), jeda waktu memberi kesempatan pesan terkirim.
 static void publish_offline(void) {
     if (s_client == NULL) {
         return;
@@ -70,10 +70,10 @@ static void publish_offline(void) {
     vTaskDelay(pdMS_TO_TICKS(200));
 }
 
-// esp-mqtt recycles MQTT_EVENT_DATA buffers when the handler returns, so every
-// byte the validation task needs is copied into this queue-safe value first.
+// esp-mqtt mendaur ulang buffer MQTT_EVENT_DATA saat handler kembali, sehingga setiap
+// byte yang dibutuhkan tugas validasi disalin terlebih dahulu ke nilai aman-queue ini.
 #define MQTT_MSG_TOPIC_MAX 32
-#define MQTT_MSG_DATA_MAX 4 // command payload max 3 bytes (spec 06.4)
+#define MQTT_MSG_DATA_MAX 4 // Payload perintah maksimum 3 byte.
 
 typedef struct {
     char topic[MQTT_MSG_TOPIC_MAX];
@@ -82,12 +82,12 @@ typedef struct {
     int data_len;
 } mqtt_msg_t;
 
-// req_id is 2-byte little-endian (spec 06.4: 34 12 43 -> 0x1234, node 'C')
+// req_id adalah 2 byte little-endian (contoh: 34 12 43 -> 0x1234, node 'C').
 static uint16_t parse_req_id(const char* data) {
     return (uint16_t)((uint8_t)data[0] | ((uint16_t)(uint8_t)data[1] << 8));
 }
 
-// Single writer for adam/srv/ack: [req_id:2 LE][result:1], QoS 1, no retain (spec 06.4)
+// Penulis tunggal untuk adam/srv/ack: [req_id:2 LE][result:1], QoS 1, tanpa retain.
 static void publish_ack(uint16_t req_id, adam_ack_t result) {
     uint8_t payload[3];
     payload[0] = (uint8_t)(req_id & 0xff);
@@ -96,8 +96,8 @@ static void publish_ack(uint16_t req_id, adam_ack_t result) {
     mqtt_publish(MQTT_ACK_TOPIC, (const char*)payload, 3, 1, false);
 }
 
-// (req_id, node) dedup: a QoS 1 retry gets DUPLICATE, never a second job (spec 07.2).
-// Ring buffer, written by two tasks, cleared on every connect (spec 07.2).
+// Deduplikasi (req_id, node): percobaan ulang QoS 1 mendapat DUPLICATE, bukan job kedua.
+// Buffer melingkar, ditulis oleh dua tugas, dan dikosongkan pada setiap koneksi.
 #define DEDUP_CACHE_SIZE 8
 
 typedef struct {
@@ -125,7 +125,7 @@ static bool dedup_has(uint16_t req_id, char node) {
 
 static void dedup_remember(uint16_t req_id, char node) {
     if (req_id == 0x0000) {
-        return; // 0x0000 is reserved (spec 07.5)
+        return; // 0x0000 dicadangkan.
     }
     portENTER_CRITICAL(&s_dedup_lock);
     s_dedup[s_dedup_next_index] = (dedup_entry_t){.req_id = req_id, .node = node, .used = true};
@@ -151,20 +151,20 @@ static void mqtt_event_handler(void* handler_args, esp_event_base_t base, int32_
     case MQTT_EVENT_CONNECTED:
         ESP_LOGI(TAG, "MQTT connected");
 
-        // The dedup cache never survives a reconnect (spec 07.2)
+        // Cache deduplikasi tidak pernah bertahan melewati koneksi ulang.
         dedup_clear();
 
-        // Connect order (spec 06.4): publish graph_version and the telemetry
-        // snapshot (IDLE + [A][0] at boot, the live state on reconnect) before
-        // online = 1, so a stale retained MOVING is never visible while the
-        // robot comes online. On success graph_version is the fetched version;
-        // on failure it stays 0 and the executor reports ERROR right after.
+        // Urutan koneksi: publikasikan graph_version dan snapshot telemetri
+        // (IDLE + [A][0] saat boot, status terkini saat koneksi ulang) sebelum
+        // online = 1, agar MOVING retain yang usang tidak terlihat saat robot kembali online.
+        // Jika berhasil, graph_version adalah versi yang diambil; jika gagal, nilainya tetap 0
+        // dan executor melaporkan ERROR setelahnya.
         mqtt_publish_graph_version(graph_version());
         executor_publish_telemetry();
         mqtt_publish_u8(MQTT_ONLINE_TOPIC, 0x01, 1, true);
 
-        // Battery is published here and then every 30 s; trash here and after
-        // every dwell (spec 07.4)
+        // battery dipublikasikan di sini lalu setiap 30 detik; level sampah dipublikasikan di sini
+        // dan setelah setiap dwell.
         uint8_t battery = sensors_get_battery_percent();
         uint8_t trash = sensors_get_trash_level_percent();
         mqtt_publish_u8(MQTT_BATTERY_TOPIC, battery, 1, true);
@@ -184,8 +184,8 @@ static void mqtt_event_handler(void* handler_args, esp_event_base_t base, int32_
         }
         break;
     case MQTT_EVENT_DATA: {
-        // Copy the bytes out of the event: queueing the event pointer itself
-        // would store the first word of the struct, not the pointer.
+        // Salin byte dari event: mengantrikan pointer event itu sendiri
+        // akan menyimpan kata pertama struct, bukan pointernya.
         mqtt_msg_t msg = {
             .topic_len = event->topic_len,
             .data_len = event->data_len,
@@ -203,9 +203,9 @@ static void mqtt_event_handler(void* handler_args, esp_event_base_t base, int32_
             memcpy(msg.data, event->data, (size_t)msg.data_len);
         }
 
-        // A command must never vanish silently: wait for the validation task
-        // and, if it still cannot be queued, answer QUEUE_FULL so the gateway
-        // does not have to sit out its ack timeout (spec 06.2).
+        // Perintah tidak boleh hilang secara diam-diam: tunggu tugas validasi,
+        // dan jika tetap tidak dapat diantrikan, jawab QUEUE_FULL agar gateway
+        // tidak harus menunggu batas waktu ack habis.
         if (xQueueSend(s_msg_queue, &msg, pdMS_TO_TICKS(100)) != pdTRUE) {
             ESP_LOGE(TAG, "Validation queue full, dropped %.*s", msg.topic_len, msg.topic);
             if (topic_matches(&msg, MQTT_MOVE_TOPIC) && msg.data_len >= 2) {
@@ -239,8 +239,8 @@ static void mqtt_validate_task(void* pvParameters) {
                 uint16_t req_id = msg.data_len >= 2 ? parse_req_id(msg.data) : 0;
 
                 if (msg.data_len < 3) {
-                    // Invalid payload -> INVALID_TARGET (spec 06.4); returning
-                    // here would tear down the task and swallow later commands
+                    // Payload tidak valid -> INVALID_TARGET; pengembalian nilai di sini akan menghentikan
+                    // tugas dan menelan perintah berikutnya.
                     publish_ack(req_id, ADAM_ACK_INVALID_TARGET);
                     continue;
                 }
@@ -252,14 +252,14 @@ static void mqtt_validate_task(void* pvParameters) {
                     .internal = false,
                 };
 
-                // Dedup before everything but the payload length, so a QoS 1
-                // retry is never taken for a new job (spec 07.2)
+                // Deduplikasi dilakukan sebelum pemeriksaan lain selain panjang payload, agar percobaan ulang
+                // QoS 1 tidak pernah diperlakukan sebagai job baru.
                 if (job.req.id != 0x0000 && dedup_has(job.req.id, job.req.node)) {
                     publish_ack(job.req.id, ADAM_ACK_DUPLICATE);
                     continue;
                 }
 
-                // ERROR or graph not ready (boot/fetch failed) -> NOT_READY (spec 07.2)
+                // Status ERROR atau graf belum siap (boot/pengambilan gagal) -> NOT_READY.
                 if (executor_status() == ADAM_STATUS_ERROR || !graph_ready()) {
                     publish_ack(job.req.id, ADAM_ACK_NOT_READY);
                     continue;
@@ -269,8 +269,8 @@ static void mqtt_validate_task(void* pvParameters) {
                     ack_status = ADAM_ACK_INVALID_TARGET;
                     goto publish;
                 }
-                // Not IDLE or mailbox still holds a job -> BUSY, so the gateway
-                // can requeue; a later send failure is QUEUE_FULL (spec 06.2, 07.2)
+                // Status bukan IDLE atau kotak surat masih berisi job -> BUSY, agar gateway
+                // dapat mengantrikan ulang; kegagalan kirim berikutnya adalah QUEUE_FULL.
                 if (executor_status() != ADAM_STATUS_IDLE || uxQueueMessagesWaiting(s_job_queue) > 0) {
                     ack_status = ADAM_ACK_BUSY;
                     goto publish;
@@ -294,16 +294,16 @@ static void mqtt_validate_task(void* pvParameters) {
             } else if (topic_matches(&msg, MQTT_RESET_TOPIC)) {
                 adam_status_t status = executor_status();
                 if (status != ADAM_STATUS_IDLE && status != ADAM_STATUS_ERROR) {
-                    // The reset is only accepted while the robot is not serving
-                    // (spec 07.3.2); the gateway rejected it with 409 first, so a
-                    // command that still arrives here is logged and dropped.
+                    // Reset hanya diterima saat robot tidak sedang melayani;
+                    // gateway seharusnya menolak lebih dulu dengan 409, sehingga perintah
+                    // yang tetap sampai di sini dicatat dan diabaikan.
                     ESP_LOGW(TAG, "Admin reset ignored while serving (status=%d)", (int)status);
                     continue;
                 }
-                // Reset = state fresh (spec 06.2, 07.3.2): empty the mailbox
-                // and the dedup cache (a retried req_id must be judged against
-                // the fresh state), then the executor re-fetches the graph and
-                // forces [A][0] north. No ack/error is ever sent for a reset.
+                // Reset mengembalikan status ke kondisi awal: kosongkan kotak surat
+                // dan cache deduplikasi (req_id yang dicoba ulang harus dinilai terhadap
+                // status baru), lalu executor mengambil ulang graf dan memaksa [A][0] menghadap utara.
+                // Tidak ada ack/error yang dikirim untuk reset.
                 mqtt_flush_jobs();
                 dedup_clear();
                 executor_request_reset();
@@ -313,22 +313,22 @@ static void mqtt_validate_task(void* pvParameters) {
 }
 
 esp_err_t mqtt_app_start(void) {
-    // Barrier, not a gate: the boot fetch already ran (main.c calls
-    // graph_fetch_init first), so this waits for it to settle and keeps the
-    // two TLS sessions from overlapping. A failed fetch must still start the
-    // client - ERROR/FETCH_FAILED is reported over MQTT (spec 06.4, 07.2).
+    // Ini adalah pembatas, bukan gerbang: pengambilan saat boot sudah berjalan (main.c memanggil
+    // graph_fetch_init terlebih dahulu), sehingga pemanggilan ini menunggu hingga selesai dan mencegah
+    // dua sesi TLS berjalan bersamaan. Pengambilan yang gagal tetap harus memulai klien;
+    // ERROR/FETCH_FAILED dilaporkan melalui MQTT.
     if (!graph_fetch_success()) {
-        ESP_LOGW(TAG, "Graph fetch failed, starting MQTT anyway to report ERROR");
+        ESP_LOGW(TAG, "graph fetch failed, starting MQTT anyway to report ERROR");
     }
     nvs_handle_t nvs_handle;
-    // The variable must be named 'ret': the ESP_GOTO_ON_ERROR macro uses it
+    // Variabel harus bernama 'ret': makro ESP_GOTO_ON_ERROR menggunakannya.
     esp_err_t ret = nvs_open("mqtt", NVS_READONLY, &nvs_handle);
     if (ret != ESP_OK) {
         ESP_LOGE(TAG, "Failed to open NVS namespace mqtt: %s", esp_err_to_name(ret));
         return ret;
     }
 
-    // Filled by nvs_get_str with the size needed for the value (including NUL)
+    // Diisi oleh nvs_get_str dengan ukuran yang dibutuhkan untuk nilai (termasuk NUL).
     size_t required_size;
     ESP_GOTO_ON_ERROR(nvs_get_str(nvs_handle, "mqtt.uri", NULL, &required_size), nvs_close_on_error, TAG,
                       "Failed to get NVS required size for %s", "mqtt.uri");
@@ -370,7 +370,7 @@ esp_err_t mqtt_app_start(void) {
             },
         .session =
             {
-                .keepalive = 30, // seconds
+                .keepalive = 30, // detik
                 .disable_clean_session = false,
                 .last_will =
                     {
@@ -387,13 +387,13 @@ esp_err_t mqtt_app_start(void) {
             },
     };
 
-    // One slot for the message being validated, one for the next arrival
+    // Satu slot untuk pesan yang sedang divalidasi, satu untuk kedatangan berikutnya.
     s_msg_queue = xQueueCreate(2, sizeof(mqtt_msg_t));
     if (s_msg_queue == NULL) {
         return ESP_ERR_NO_MEM;
     }
 
-    // A single pending command is enough: the gateway waits for its ack
+    // Satu perintah tertunda sudah cukup: gateway menunggu ack-nya.
     s_job_queue = xQueueCreate(1, sizeof(adam_job_t));
     if (s_job_queue == NULL) {
         return ESP_ERR_NO_MEM;
@@ -407,7 +407,7 @@ esp_err_t mqtt_app_start(void) {
                         "Failed to register MQTT event handler");
     ESP_RETURN_ON_ERROR(esp_mqtt_client_start(s_client), TAG, "Failed to start MQTT");
 
-    // 3 KB stack, priority 1, core 0 for both helper tasks
+    // Stack 3 KB, prioritas 1, core 0 untuk kedua tugas pembantu.
     if (xTaskCreatePinnedToCore(mqtt_validate_task, "Event Validation", 3072, NULL, 1, NULL, 0) != pdPASS) {
         return ESP_ERR_NO_MEM;
     }
@@ -447,11 +447,11 @@ void mqtt_publish_graph_version(uint32_t version) {
         (uint8_t)((version >> 24) & 0xff),
     };
     mqtt_publish(MQTT_GRAPH_VERSION_TOPIC, (const char*)payload, 4, 1, true);
-    ESP_LOGI(TAG, "Graph version published: %" PRIu32, version);
+    ESP_LOGI(TAG, "Versi graph dipublikasikan: %" PRIu32, version);
 }
 
 bool mqtt_get_job_blocked(adam_job_t* job) {
-    // The Route Finder may start before mqtt_app_start() created the queue
+    // Route Finder dapat mulai sebelum mqtt_app_start() membuat queue.
     if (s_job_queue == NULL) {
         return false;
     }
@@ -465,8 +465,8 @@ void mqtt_flush_jobs(void) {
 }
 
 void mqtt_enqueue_internal_home(void) {
-    // The mailbox belongs to the gateway's moveto while it holds a job; the
-    // auto-park retry happens on the next IDLE settle, so a drop is harmless.
+    // Kotak surat milik moveto gateway saat masih menampung job; percobaan ulang
+    // parkir otomatis terjadi pada IDLE berikutnya, sehingga pelepasan tidak berbahaya.
     if (s_job_queue == NULL || uxQueueMessagesWaiting(s_job_queue) > 0) {
         return;
     }

@@ -24,7 +24,7 @@ body {
   background: #2d3f5e;
 }
 
-/* Canvas Grid Pattern for Draw.io style editor */
+/* Pola grid kanvas untuk editor graph. */
 .canvas-grid {
   background-color: #0b0f17;
   background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);

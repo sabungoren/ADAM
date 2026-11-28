@@ -3,8 +3,8 @@ export type Direction = 'N' | 'E' | 'S' | 'W';
 export interface GraphEdge {
   from: string;
   to: string;
-  weight: number;      // 1..63
-  direction: Direction; // N, E, S, W
+  weight: number;      // weight dalam rentang 1..63
+  direction: Direction; // direction yang didukung: N, E, S, W
 }
 
 export interface GraphData {

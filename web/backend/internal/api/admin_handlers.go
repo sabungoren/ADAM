@@ -63,7 +63,7 @@ func (h *AdminHandler) SetMaintenance(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// ResetRobot handles POST /api/admin/reset
+// ResetRobot menangani POST /api/admin/reset.
 func (h *AdminHandler) ResetRobot(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Metode tidak diizinkan", http.StatusMethodNotAllowed)
@@ -76,24 +76,24 @@ func (h *AdminHandler) ResetRobot(w http.ResponseWriter, r *http.Request) {
 	status := state.Status
 	state.RUnlock()
 
-	// Jika armada fisik sedang melayani secara aktif dan tidak dalam simulasi, tolak agar aman
+	// Menolak reset saat armada fisik sedang melayani dan simulasi nonaktif.
 	if (status == "MOVING" || status == "DWELL") && online && !h.queueEng.IsAutoSimulate() {
 		writeJSON(w, http.StatusConflict, map[string]string{
 			"error":   "robot_busy",
-			"message": fmt.Sprintf("Robot sedang melayani (%s). Tunggu hingga robot selesai.", status),
+			"message": fmt.Sprintf("robot sedang melayani (%s). Tunggu hingga robot selesai.", status),
 		})
 		return
 	}
 
-	// 1. Publikasikan topik MQTT srv/adam/reset (bila broker terhubung)
+	// 1. Memublikasikan topik MQTT srv/adam/reset jika broker terhubung.
 	_ = h.mqttClient.PublishReset()
 
-	// 2. Batalkan request yang sedang aktif di DB (in-flight)
+	// 2. Membatalkan request in-flight di database.
 	if inFlight, err := h.database.GetActiveInFlightRequest(); err == nil && inFlight != nil {
 		_ = h.database.UpdateRequestStatus(inFlight.RequestID, "cancelled", "", "Dibatalkan oleh Admin Reset")
 	}
 
-	// 3. Reset state telemetri ke Home A (Utara), status IDLE, kapasitas sampah 0%
+	// 3. Mengembalikan telemetri ke Home A (Utara), status IDLE, kapasitas sampah 0%.
 	g, _, _ := h.database.GetActiveGraph()
 	ver := uint32(1)
 	if g != nil {
@@ -102,21 +102,21 @@ func (h *AdminHandler) ResetRobot(w http.ResponseWriter, r *http.Request) {
 
 	h.mqttClient.UpdateSimulatedTelemetry("IDLE", "A", "", -1, 0, ver)
 
-	// 4. Siarkan pembaruan antrean & log audit
+	// 4. Menyiarkan pembaruan queue dan catatan audit.
 	h.queueEng.BroadcastQueueUpdate()
-	_ = h.database.AddLog("info", "admin.reset", nil, nil, "", "Admin mengeksekusi reset sistem: robot dipulihkan ke Home A (IDLE) dan sampah 0%")
+	_ = h.database.AddLog("info", "admin.reset", nil, nil, "", "Admin mengeksekusi reset sistem: robot dipulihkan ke Home A (IDLE) dan trash 0%")
 
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"status":  "reset_success",
-		"message": "Armada berhasil direset ke Home A (IDLE). Kapasitas sampah di-nolkan dan graf disinkronkan.",
+		"message": "Armada berhasil direset ke Home A (IDLE). Kapasitas trash di-nolkan dan graph disinkronkan.",
 	})
 }
 
-// GetQueue handles GET /api/admin/queue
+// GetQueue menangani GET /api/admin/queue.
 func (h *AdminHandler) GetQueue(w http.ResponseWriter, r *http.Request) {
 	list, err := h.database.GetAllActiveQueue()
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Gagal membaca antrean"})
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Gagal membaca queue"})
 		return
 	}
 
@@ -125,7 +125,7 @@ func (h *AdminHandler) GetQueue(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// ClearQueue handles POST /api/admin/queue/clear
+// ClearQueue menangani POST /api/admin/queue/clear.
 func (h *AdminHandler) ClearQueue(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Metode tidak diizinkan", http.StatusMethodNotAllowed)
@@ -134,11 +134,11 @@ func (h *AdminHandler) ClearQueue(w http.ResponseWriter, r *http.Request) {
 
 	cancelled, err := h.database.ClearAllQueuedRequests()
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Gagal mengosongkan antrean"})
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Gagal mengosongkan queue"})
 		return
 	}
 
-	_ = h.database.AddLog("info", "queue.cleared", nil, nil, "", fmt.Sprintf("Admin mengosongkan antrean (%d dibatalkan)", cancelled))
+	_ = h.database.AddLog("info", "queue.cleared", nil, nil, "", fmt.Sprintf("Admin mengosongkan queue (%d dibatalkan)", cancelled))
 	h.queueEng.BroadcastQueueUpdate()
 
 	writeJSON(w, http.StatusOK, map[string]interface{}{
@@ -146,7 +146,7 @@ func (h *AdminHandler) ClearQueue(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// GetLogs handles GET /api/admin/logs
+// GetLogs menangani GET /api/admin/logs.
 func (h *AdminHandler) GetLogs(w http.ResponseWriter, r *http.Request) {
 	limitStr := r.URL.Query().Get("limit")
 	limit := 100
@@ -178,7 +178,7 @@ type SimulateRequest struct {
 	GraphVersion *uint32 `json:"graph_version,omitempty"`
 }
 
-// SimulateControl handles POST /api/admin/simulate for testing without hardware
+// SimulateControl menangani POST /api/admin/simulate untuk simulasi tanpa perangkat fisik.
 func (h *AdminHandler) SimulateControl(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Metode tidak diizinkan", http.StatusMethodNotAllowed)
@@ -194,7 +194,7 @@ func (h *AdminHandler) SimulateControl(w http.ResponseWriter, r *http.Request) {
 	if req.AutoSimulate != nil {
 		h.queueEng.SetAutoSimulate(*req.AutoSimulate)
 		if *req.AutoSimulate {
-			// Aktifkan armada simulasi secara instan agar siap melayani panggilan
+			// Mengaktifkan armada simulasi agar siap melayani panggilan.
 			activeGraph, _, _ := h.database.GetActiveGraph()
 			var gVer uint32
 			if activeGraph != nil {
@@ -228,13 +228,13 @@ func (h *AdminHandler) SimulateControl(w http.ResponseWriter, r *http.Request) {
 				h.mqttClient.UpdateSimulatedFields(&tOnline, &stIdle, &curA, &emptyNext, &bat100, &trash10, &gVer)
 			}
 		} else {
-			// Jika dinonaktifkan dan belum ada armada fisik terhubung, matikan status online
+			// Menonaktifkan status online saat simulasi dimatikan dan armada fisik belum terhubung.
 			if !h.mqttClient.IsRobotOnline() {
 				fOnline := false
 				h.mqttClient.UpdateSimulatedFields(&fOnline, nil, nil, nil, nil, nil, nil)
 			}
 		}
-		// Siarkan status auto-simulate ke seluruh client via SSE
+		// Menyiarkan status auto-simulate ke klien melalui SSE.
 		h.hub.Broadcast("auto_simulate_update", *req.AutoSimulate)
 	}
 
@@ -255,14 +255,14 @@ func (h *AdminHandler) SimulateControl(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// Healthz handles GET /healthz
+// Healthz menangani GET /healthz.
 func (h *AdminHandler) Healthz(w http.ResponseWriter, r *http.Request) {
 	state := h.mqttClient.State()
 	state.RLock()
 	online := state.Online
 	status := state.Status
 	trash := state.Trash
-	botVer := state.GraphVersion
+	robotGraphVersion := state.GraphVersion
 	state.RUnlock()
 
 	activeGraph, _, _ := h.database.GetActiveGraph()
@@ -274,7 +274,7 @@ func (h *AdminHandler) Healthz(w http.ResponseWriter, r *http.Request) {
 	fresh := h.mqttClient.IsFresh()
 	maint := h.database.GetMaintenance()
 
-	ready := online && fresh && status == "IDLE" && !maint && trash < 95 && uint32(gVer) == botVer && gVer > 0
+	ready := online && fresh && status == "IDLE" && !maint && trash < 95 && uint32(gVer) == robotGraphVersion && gVer > 0
 
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"status":      "ok",
@@ -283,7 +283,7 @@ func (h *AdminHandler) Healthz(w http.ResponseWriter, r *http.Request) {
 		"robot_online": online,
 		"fresh":       fresh,
 		"maintenance": maint,
-		"graph_match": uint32(gVer) == botVer,
+		"graph_match": uint32(gVer) == robotGraphVersion,
 		"ready":       ready,
 		"robot_state": state,
 	})

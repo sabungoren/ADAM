@@ -5,7 +5,7 @@ import (
 	"fmt"
 )
 
-// Topics
+// Topik MQTT.
 const (
 	TopicMoveTo       = "srv/adam/moveto"
 	TopicReset        = "srv/adam/reset"
@@ -19,7 +19,7 @@ const (
 	TopicOnline       = "adam/srv/online"
 )
 
-// Status Codes
+// Kode status robot.
 const (
 	StatusIdle     byte = 0x00
 	StatusMoving   byte = 0x01
@@ -45,7 +45,7 @@ func StatusToString(s byte) string {
 	}
 }
 
-// Ack Codes
+// Kode ACK.
 const (
 	AckAccepted      byte = 0x00
 	AckBusy          byte = 0x01
@@ -77,7 +77,7 @@ func AckToString(a byte) string {
 	}
 }
 
-// Error Codes
+// Kode error.
 const (
 	ErrNone          byte = 0x00
 	ErrNoPath        byte = 0x01
@@ -106,7 +106,7 @@ func ErrorToString(e byte) string {
 	}
 }
 
-// EncodeMoveTo creates payload [req_id: 2B LE][node: 1B ASCII]
+// EncodeMoveTo membuat payload [req_id: 2B LE][node: 1B ASCII].
 func EncodeMoveTo(reqID uint16, node string) []byte {
 	buf := make([]byte, 3)
 	binary.LittleEndian.PutUint16(buf[0:2], reqID)
@@ -116,7 +116,7 @@ func EncodeMoveTo(reqID uint16, node string) []byte {
 	return buf
 }
 
-// DecodeAck parses [req_id: 2B LE][result: 1B]
+// DecodeAck mengurai payload [req_id: 2B LE][result: 1B].
 func DecodeAck(payload []byte) (reqID uint16, result byte, err error) {
 	if len(payload) < 3 {
 		return 0, 0, fmt.Errorf("payload ack terlalu pendek: %d byte", len(payload))
@@ -126,7 +126,7 @@ func DecodeAck(payload []byte) (reqID uint16, result byte, err error) {
 	return reqID, result, nil
 }
 
-// DecodeError parses [req_id: 2B LE][code: 1B]
+// DecodeError mengurai payload [req_id: 2B LE][code: 1B].
 func DecodeError(payload []byte) (reqID uint16, code byte, err error) {
 	if len(payload) < 3 {
 		return 0, 0, fmt.Errorf("payload error terlalu pendek: %d byte", len(payload))
@@ -136,7 +136,7 @@ func DecodeError(payload []byte) (reqID uint16, code byte, err error) {
 	return reqID, code, nil
 }
 
-// DecodeCurrentPos parses [current: 1B ASCII][next: 1B ASCII or 0x00]
+// DecodeCurrentPos mengurai payload [current: 1B ASCII][next: 1B ASCII atau 0x00].
 func DecodeCurrentPos(payload []byte) (current string, next string, err error) {
 	if len(payload) < 2 {
 		return "", "", fmt.Errorf("payload current_pos terlalu pendek: %d byte", len(payload))
@@ -150,7 +150,7 @@ func DecodeCurrentPos(payload []byte) (current string, next string, err error) {
 	return current, next, nil
 }
 
-// DecodeGraphVersion parses [version: 4B LE]
+// DecodeGraphVersion mengurai payload [version: 4B LE].
 func DecodeGraphVersion(payload []byte) (uint32, error) {
 	if len(payload) < 4 {
 		return 0, fmt.Errorf("payload graph_version terlalu pendek: %d byte", len(payload))

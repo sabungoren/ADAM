@@ -21,7 +21,7 @@ type CallHandler struct {
 	mqttClient *mqtt.GatewayClient
 	queueEng   *queue.QueueEngine
 	hub        *sse.Hub
-	rateLimits map[string]time.Time // key: IP/client_id, val: last call time
+	rateLimits map[string]time.Time // Kunci: IP/client_id, nilai: waktu panggilan terakhir.
 }
 
 func NewCallHandler(database *db.DB, mqttClient *mqtt.GatewayClient, queueEng *queue.QueueEngine, hub *sse.Hub) *CallHandler {
@@ -57,7 +57,7 @@ func (h *CallHandler) CallNode(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 1. Validasi node terhadap graf aktif
+	// 1. Memvalidasi node terhadap graf aktif.
 	activeGraph, _, err := h.database.GetActiveGraph()
 	if err != nil || activeGraph == nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "no_graph", "message": "Belum ada graf aktif di sistem"})
@@ -72,82 +72,82 @@ func (h *CallHandler) CallNode(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if !nodeExists {
-		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_node", "message": fmt.Sprintf("Node '%s' tidak ada di graf aktif", targetNode)})
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_node", "message": fmt.Sprintf("node '%s' tidak ada di graf aktif", targetNode)})
 		return
 	}
 
-	// 2. Cek Mode Maintenance
+	// 2. Memeriksa mode pemeliharaan.
 	if h.database.GetMaintenance() {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "maintenance", "message": "Sistem sedang dalam mode pemeliharaan"})
 		return
 	}
 
-	// Ambil state robot
+	// Membaca status robot.
 	state := h.mqttClient.State()
 	state.RLock()
 	online := state.Online
 	status := state.Status
 	cur := state.CurrentNode
 	trash := state.Trash
-	botVer := state.GraphVersion
+	robotGraphVersion := state.GraphVersion
 	state.RUnlock()
 
-	// Jika mode auto-simulate aktif dan bot belum online, buat bot ready untuk testing
+	// Saat simulasi otomatis aktif dan robot offline, gunakan keadaan robot yang siap melayani.
 	if !online && h.queueEng.IsAutoSimulate() {
 		h.mqttClient.UpdateSimulatedTelemetry("IDLE", "A", "", 100, 10, uint32(activeGraph.Version))
 		online = true
 		status = "IDLE"
 		cur = "A"
 		trash = 10
-		botVer = uint32(activeGraph.Version)
+		robotGraphVersion = uint32(activeGraph.Version)
 	}
 
-	// 3. Cek Robot Online & Freshness
+	// 3. Memeriksa status online dan kesegaran heartbeat robot.
 	if !online || !h.mqttClient.IsFresh() {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "robot_offline", "message": "Robot sedang offline atau tidak ada sinyal heartbeat"})
+		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"error": "robot_offline", "message": "robot sedang offline atau tidak ada sinyal heartbeat"})
 		return
 	}
 
-	// 4. Cek Robot Error
+	// 4. Memeriksa status error robot.
 	if status == "ERROR" {
-		writeJSON(w, http.StatusConflict, map[string]string{"error": "robot_error", "message": "Robot sedang mengalami error dan menunggu reset admin"})
+		writeJSON(w, http.StatusConflict, map[string]string{"error": "robot_error", "message": "robot sedang mengalami error dan menunggu reset admin"})
 		return
 	}
 
-	// 5. Cek Graph Version Match
-	if botVer != uint32(activeGraph.Version) {
+	// 5. Memeriksa kesesuaian versi graph.
+	if robotGraphVersion != uint32(activeGraph.Version) {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{
 			"error": "graph_update",
-			"message": fmt.Sprintf("Versi peta robot (v%d) belum cocok dengan server (v%d). Robot harus reboot/reset.", botVer, activeGraph.Version),
+			"message": fmt.Sprintf("Versi graph robot (v%d) belum cocok dengan gateway (v%d). Robot perlu reboot/reset.", robotGraphVersion, activeGraph.Version),
 		})
 		return
 	}
 
-	// 6. Cek Kapasitas Sampah
+	// 6. Memeriksa kapasitas sampah.
 	if trash >= 95 {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{
 			"error": "bin_full",
-			"message": "Tempat sampah robot penuh (≥95%). Robot menunggu di Home A untuk dikosongkan.",
+			"message": "tempat sampah robot penuh (>=95%). robot menunggu di Home A untuk dikosongkan.",
 			"trash": strconv.Itoa(trash),
 		})
 		return
 	}
 
-	// 7. Deduplikasi Target
-	// a. Cek apakah robot sudah IDLE di node tersebut
+	// 7. Mendeduplikasi target.
+	// a. Memeriksa apakah robot sudah IDLE di node tersebut.
 	if status == "IDLE" && cur == targetNode {
 		inFlight, _ := h.database.GetActiveInFlightRequest()
 		if inFlight == nil {
 			writeJSON(w, http.StatusOK, map[string]interface{}{
 				"node":    targetNode,
 				"status":  "already_here",
-				"message": fmt.Sprintf("Robot sudah berada di Node %s", targetNode),
+				"message": fmt.Sprintf("robot sudah berada di node %s", targetNode),
 			})
 			return
 		}
 	}
 
-	// b. Cek apakah sudah ada request aktif untuk targetNode
+	// b. Memeriksa request aktif untuk targetNode.
 	existing, err := h.database.GetActiveRequestForNode(targetNode)
 	if err == nil && existing != nil {
 		if existing.Status == "queued" {
@@ -164,13 +164,13 @@ func (h *CallHandler) CallNode(w http.ResponseWriter, r *http.Request) {
 				"request_id": existing.RequestID,
 				"node":       existing.Node,
 				"status":     "in_progress",
-				"message":    fmt.Sprintf("Robot sedang menuju atau melayani Node %s", existing.Node),
+				"message":    fmt.Sprintf("robot sedang menuju atau melayani node %s", existing.Node),
 			})
 			return
 		}
 	}
 
-	// 8. Rate Limiting per client/IP (10 detik cooldown)
+	// 8. Membatasi laju panggilan per klien/IP (jeda 10 detik).
 	clientKey := req.ClientID
 	if clientKey == "" {
 		clientKey = getClientIP(r)
@@ -184,7 +184,7 @@ func (h *CallHandler) CallNode(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Retry-After", strconv.Itoa(retryAfter))
 		writeJSON(w, http.StatusTooManyRequests, map[string]interface{}{
 			"error":       "rate_limited",
-			"message":     "Harap tunggu sebelum membuat permintaan baru",
+			"message":     "Harap tunggu sebelum membuat request baru",
 			"retry_after": retryAfter,
 		})
 		return
@@ -192,24 +192,24 @@ func (h *CallHandler) CallNode(w http.ResponseWriter, r *http.Request) {
 	h.rateLimits[clientKey] = time.Now()
 	h.Unlock()
 
-	// 9. Cek Kapasitas Antrean (Maksimal 20 request 'queued')
+	// 9. Memeriksa kapasitas queue (maksimal 20 request berstatus queued).
 	queuedCount, err := h.database.CountQueuedRequests()
 	if err == nil && queuedCount >= 20 {
 		writeJSON(w, http.StatusTooManyRequests, map[string]string{
 			"error":   "queue_full",
-			"message": "Antrean saat ini sudah penuh (maksimal 20 permintaan)",
+			"message": "queue saat ini sudah penuh (maksimal 20 request)",
 		})
 		return
 	}
 
-	// 10. Tambah ke Antrean
+	// 10. Menambahkan request ke queue.
 	requestID, queuePos, err := h.database.CreateRequest(targetNode, clientKey)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Gagal menyimpan permintaan ke antrean"})
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Gagal menyimpan request ke queue"})
 		return
 	}
 
-	_ = h.database.AddLog("info", "request.queued", &requestID, nil, "", fmt.Sprintf("Panggilan ke Node %s masuk antrean (#%d)", targetNode, queuePos))
+	_ = h.database.AddLog("info", "request.queued", &requestID, nil, "", fmt.Sprintf("Panggilan ke node %s masuk queue (#%d)", targetNode, queuePos))
 	h.queueEng.BroadcastQueueUpdate()
 
 	writeJSON(w, http.StatusAccepted, map[string]interface{}{
@@ -226,7 +226,7 @@ func (h *CallHandler) CancelRequest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Extract {id} from path e.g. /api/request/42
+	// Mengambil nilai {id} dari path, misalnya /api/request/42.
 	parts := strings.Split(strings.Trim(r.URL.Path, "/"), "/")
 	if len(parts) < 3 {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "invalid_url"})
@@ -241,27 +241,27 @@ func (h *CallHandler) CancelRequest(w http.ResponseWriter, r *http.Request) {
 
 	reqView, err := h.database.GetRequest(reqID)
 	if err != nil || reqView == nil {
-		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not_found", "message": "Permintaan tidak ditemukan"})
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not_found", "message": "request tidak ditemukan"})
 		return
 	}
 
 	if reqView.Status != "queued" {
 		writeJSON(w, http.StatusConflict, map[string]string{
 			"error":   "not_cancellable",
-			"message": fmt.Sprintf("Permintaan berstatus '%s' tidak dapat dibatalkan", reqView.Status),
+			"message": fmt.Sprintf("request berstatus '%s' tidak dapat dibatalkan", reqView.Status),
 		})
 		return
 	}
 
 	cancelled, err := h.database.CancelQueuedRequest(reqID)
 	if err != nil || !cancelled {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Gagal membatalkan permintaan"})
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Gagal membatalkan request"})
 		return
 	}
 
 	_ = h.database.AddLog("info", "request.cancelled", &reqID, nil, "", "Panggilan dibatalkan oleh pengguna")
 
-	// Broadcast call result and queue update
+	// Menyiarkan hasil panggilan dan pembaruan queue.
 	h.hub.Broadcast("call_result", map[string]interface{}{
 		"request_id": reqID,
 		"node":       reqView.Node,
@@ -277,7 +277,7 @@ func (h *CallHandler) CancelRequest(w http.ResponseWriter, r *http.Request) {
 }
 
 func getClientIP(r *http.Request) string {
-	// Support X-Forwarded-For if behind reverse proxy
+	// Mendukung header X-Forwarded-For saat request melewati proxy.
 	xff := r.Header.Get("X-Forwarded-For")
 	if xff != "" {
 		ips := strings.Split(xff, ",")

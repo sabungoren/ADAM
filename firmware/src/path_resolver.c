@@ -22,10 +22,10 @@
 static const char* TAG = "path_resolver";
 
 static QueueHandle_t s_path_queue;
-static volatile size_t s_current_node = 0; // Node 'A' = 0, boot facing north (spec 03.1)
+static volatile size_t s_current_node = 0; // node 'A' = 0, boot menghadap utara.
 
-// Pick the unvisited node with the smallest known distance (Dijkstra helper)
-// @return the node index, or -1 when every node is visited or unreachable
+// Memilih node belum dikunjungi dengan jarak terdekat yang diketahui (pembantu Dijkstra).
+// @return indeks node, atau -1 jika semua node sudah dikunjungi atau tidak terjangkau.
 static int find_nearest_unvisited_node(const dist_t dist[restrict GRAPH_NODE_COUNT_MAX],
                                        const bool visited[restrict GRAPH_NODE_COUNT_MAX]) {
     dist_t best_distance = DIST_INF;
@@ -41,15 +41,15 @@ static int find_nearest_unvisited_node(const dist_t dist[restrict GRAPH_NODE_COU
     return best_node;
 }
 
-// Find the shortest route from source to target (Dijkstra): settle the
-// nearest unvisited node, relax its edges until the target settles, then
-// walk the predecessor chain back from the target and reverse it into the
-// ordered route. The route is [source] alone when source == target.
-// @param graph edge matrix, row-major
-// @param source start node index
-// @param target destination node index
-// @param out ordered route, source -> ... -> target
-// @return node count of the route, 0 when target is unreachable
+// Mencari lintasan terpendek dari node awal ke node tujuan (Dijkstra): tetapkan
+// node belum dikunjungi terdekat, relaksasi edge-nya sampai tujuan ditetapkan, lalu
+// telusuri rantai predecessor kembali dari tujuan dan balik urutannya menjadi
+// lintasan terurut. lintasan berisi node awal saja saat awal dan tujuan sama.
+// @param graph matriks edge, urutan per baris.
+// @param source indeks node awal.
+// @param target indeks node tujuan.
+// @param out lintasan terurut, node awal -> ... -> tujuan.
+// @return jumlah node pada lintasan, 0 jika tujuan tidak terjangkau.
 static int find_shortest_route(const uint8_t graph[restrict GRAPH_SIZE], size_t source, size_t target,
                                size_t out[restrict GRAPH_NODE_COUNT_MAX]) {
     if (source >= GRAPH_NODE_COUNT_MAX || target >= GRAPH_NODE_COUNT_MAX) {
@@ -65,16 +65,16 @@ static int find_shortest_route(const uint8_t graph[restrict GRAPH_SIZE], size_t 
         prev[node] = (size_t)-1;
     }
 
-    // The source has distance 0 to itself
+    // node awal memiliki jarak 0 ke dirinya sendiri.
     dist[source] = 0;
 
-    // Each pass settles one node, so the loop ends on its own once every
-    // reachable node is settled or the target is reached.
+    // Setiap iterasi menetapkan satu node, sehingga loop berakhir sendiri setelah setiap
+    // node terjangkau ditetapkan atau tujuan tercapai.
     for (;;) {
         int current = find_nearest_unvisited_node(dist, visited);
 
         if (current == -1) {
-            break; // every reachable node is already settled
+            break; // Semua node terjangkau sudah ditetapkan.
         }
 
         visited[current] = true;
@@ -100,7 +100,7 @@ static int find_shortest_route(const uint8_t graph[restrict GRAPH_SIZE], size_t 
     }
 
     if (dist[target] == DIST_INF) {
-        return 0; // target is unreachable from source
+        return 0; // Tujuan tidak terjangkau dari node awal.
     }
 
     int node_count = 0;
@@ -128,16 +128,16 @@ static inline size_t char_to_node(char c) {
 }
 
 static void log_path(const size_t* path, int node_count, const char* label) {
-    // Worst case "A -> B -> ..." for 26 nodes = 126 chars + NUL
+    // Kasus terburuk "A -> B -> ..." untuk 26 node = 126 karakter + NUL.
     char route[(GRAPH_NODE_COUNT_MAX * 5) + 1];
     int written = 0;
     for (int i = 0; i < node_count && written < (int)sizeof(route) - 5; i++) {
         written += snprintf(route + written, sizeof(route) - written, i ? " -> %c" : "%c", node_to_char(path[i]));
     }
-    ESP_LOGI(TAG, "Path '%s': %s", label, route);
+    ESP_LOGI(TAG, "path '%s': %s", label, route);
 }
 
-// Wrap the Dijkstra result into a nav_path_t and queue it for the Task Executor
+// Membungkus hasil Dijkstra ke nav_path_t dan mengantrikannya untuk Task Executor.
 static void enqueue_nav_path(size_t* path, int node_count, const adam_job_t* job) {
     nav_path_t nav = {
         .len = (size_t)node_count,
@@ -145,12 +145,12 @@ static void enqueue_nav_path(size_t* path, int node_count, const adam_job_t* job
     memcpy(nav.path, path, (size_t)node_count * sizeof(size_t));
     memcpy(&nav.job, job, sizeof(adam_job_t));
 
-    // Queue full means queue flooding, drop the oldest item
+    // queue penuh berarti banjir queue, buang item tertua.
     if (xQueueSend(s_path_queue, &nav, (TickType_t)0) != pdTRUE) {
         nav_path_t stale;
         xQueueReceive(s_path_queue, &stale, 0);
         xQueueSend(s_path_queue, &nav, 0);
-        ESP_LOGW(TAG, "Path queue full, dropping the oldest path");
+        ESP_LOGW(TAG, "path queue full, dropping the oldest path");
     }
 }
 
@@ -158,13 +158,13 @@ static void path_resolver_task(void* pvParameters) {
     for (;;) {
         const uint8_t* edges = NULL;
         if (!graph_get(&edges)) {
-            // No matrix installed yet (boot or fetch failed), retry later
+            // Belum ada matriks terpasang (boot atau pengambilan gagal); tugas mencoba lagi pada iterasi berikutnya.
             vTaskDelay(pdMS_TO_TICKS(100));
             continue;
         }
 
-        // Wait for a command from the server (move or internal job). False
-        // only while the MQTT mailbox does not exist yet (startup ordering).
+        // Menunggu perintah dari server (move atau job internal). False
+        // hanya saat kotak surat MQTT belum ada (urutan startup).
         adam_job_t job;
         if (!mqtt_get_job_blocked(&job)) {
             vTaskDelay(pdMS_TO_TICKS(100));
@@ -173,8 +173,8 @@ static void path_resolver_task(void* pvParameters) {
 
         size_t dest_node;
         if (job.internal) {
-            // Auto-park (spec 07.6): always Home 'A', no dwell there - the
-            // executor settles straight back to IDLE when the path ends.
+            // Parkir otomatis: selalu ke Home 'A', tanpa dwell di sana;
+            // executor langsung kembali ke IDLE saat lintasan selesai.
             dest_node = 0;
         } else {
             size_t target = char_to_node(job.req.node);
@@ -189,15 +189,15 @@ static void path_resolver_task(void* pvParameters) {
         int node_count = find_shortest_route(edges, s_current_node, dest_node, route);
 
         if (node_count == 0) {
-            // No route available: report the error and wait (spec 06.2)
+            // Tidak ada lintasan tersedia: laporkan error dan tunggu.
             ESP_LOGE(TAG, "No route from %c to %c", node_to_char(s_current_node), node_to_char(dest_node));
             executor_set_error(job.req.id, ADAM_ERR_NO_PATH);
             continue;
         }
 
-        // Log label: the internal auto-park ride always targets Home 'A'.
-        // source == target needs no special case: the route is a single node
-        // and the Task Executor dwells on it right away (spec 04).
+        // Label log: perjalanan parkir otomatis internal selalu menuju Home 'A'.
+        // Awal dan tujuan yang sama tidak perlu kasus khusus: lintasan berisi satu node.
+        // dan Task Executor langsung melakukan dwell di sana.
         char label[2] = {job.internal ? 'A' : job.req.node, '\0'};
         enqueue_nav_path(route, node_count, &job);
         log_path(route, node_count, label);
@@ -212,7 +212,7 @@ esp_err_t path_resolver_init(void) {
         return ESP_ERR_NO_MEM;
     }
 
-    // 3 KB stack, priority 2, pinned to core 0
+    // Stack 3 KB, prioritas 2, dipasang di core 0.
     if (xTaskCreatePinnedToCore(path_resolver_task, "Task Route Finder", 3072, NULL, 2, NULL, 0) != pdPASS) {
         return ESP_ERR_NO_MEM;
     }

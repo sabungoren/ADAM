@@ -22,7 +22,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (res.ok) {
         const data = await res.json();
         setIsAdmin(true);
-        setAdminEmail(data.admin?.email || 'smartadam@smartadam.my.id');
+        setAdminEmail(data.admin?.email || null);
       } else {
         setIsAdmin(false);
         setAdminEmail(null);

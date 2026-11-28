@@ -1,16 +1,16 @@
 # 10. Deployment & Infrastruktur
 
-*Bagian dari spesifikasi Project A.D.A.M — indeks: [README.md](../README.md)*
+*Bagian dari spesifikasi Project ADAM - indeks: [README.md](../README.md)*
 
-Seluruh sistem operasional berjalan di **satu VPS**:
+Topologi contoh menjalankan seluruh sistem operasional pada **satu VPS**:
 
-* **Node Gateway** — HTTP API, SSE, antrean, dispatch MQTT, dan SQLite.
-* **Mosquitto** — broker MQTT lokal untuk gateway dan robot.
-* **Caddy** — reverse proxy untuk HTTP/SSE dan WebSocket MQTT.
-* **Cloudflare Tunnel** — jalur masuk HTTPS/WSS tanpa membuka port publik di VPS.
-* **Robot A.D.A.M** — klien MQTT WSS dan pengunduh `GET /graph.bin` saat boot.
+* **Gateway** - HTTP API, SSE, queue, dispatch MQTT, dan SQLite.
+* **Mosquitto** - broker MQTT lokal untuk gateway dan robot.
+* **Caddy** - reverse proxy untuk HTTP/SSE dan WebSocket MQTT.
+* **Cloudflare Tunnel** - jalur masuk HTTPS/WSS tanpa membuka port publik di VPS.
+* **Robot ADAM** - klien MQTT WSS dan pengunduh `GET /graph.bin` saat boot.
 
-Tidak ada Supabase, Vercel, EMQX Cloud, database terkelola, atau browser yang terhubung langsung ke MQTT.
+Browser memakai HTTP/SSE; state aplikasi disimpan di SQLite lokal.
 
 ## 10.1 Topologi
 
@@ -19,7 +19,7 @@ Internet
    |
    | HTTPS / WSS :443
    v
-[ Cloudflare Edge ]
+[ Cloudflare edge ]
    |
    | Cloudflare Tunnel (koneksi keluar dari VPS)
    v
@@ -28,48 +28,48 @@ Internet
    | http://127.0.0.1:8080
    v
 [ Caddy ]
-   ├── /mqtt*  -> 127.0.0.1:8083  (Mosquitto WebSocket, robot only)
-   └── /*      -> 127.0.0.1:3000  (Node Gateway)
+   |-- /mqtt*  -> 127.0.0.1:8083  (Mosquitto WebSocket, robot only)
+   `-- /*      -> 127.0.0.1:3000  (gateway)
                         |
-                        ├── SQLite: data/adam.db
-                        ├── SSE /events
-                        └── MQTT client -> 127.0.0.1:1883
+                        |-- SQLite: data/adam.db
+                        |-- SSE /events
+                        `-- MQTT client -> 127.0.0.1:1883
                                               |
                                               v
-                                         [ Mosquitto ]
+                                         [ MQTT broker ]
                                               ^
                                               | WSS /mqtt :443
                                               |
-                                         [ Robot ]
+                                         [ robot ]
 ```
 
 VPS berada di belakang NAT. Tidak ada port 80, 443, 1883, 8083, atau 8883 yang perlu dibuka ke internet. Cloudflare Tunnel membuka koneksi **keluar** ke Cloudflare, lalu Cloudflare meneruskan trafik masuk.
 
-Jalur WSS `/mqtt` hanya dipakai robot. Browser tidak pernah membuka koneksi MQTT dan tidak boleh menerima kredensial MQTT; browser hanya memakai HTTP/SSE ke Node Gateway. Jalur `/mqtt` tetap publik agar robot bisa connect dari jaringan luar, jadi lindungi dengan TLS, password kuat, ACL, dan rate limit di edge.
+Jalur WSS `/mqtt` hanya digunakan robot. Browser tidak pernah membuka koneksi MQTT dan tidak boleh menerima kredensial MQTT; browser hanya memakai HTTP/SSE ke gateway. jalur `/mqtt` tetap publik agar robot dapat terhubung dari jaringan luar; oleh karena itu, lintasan ini dilindungi dengan TLS, password kuat, ACL, dan rate limit di edge.
 
 ## 10.2 Komponen & Port
 
 | Komponen | Bind | Port | Akses |
 | :--- | :--- | :---: | :--- |
-| Node Gateway | `127.0.0.1` | `3000` | Hanya lewat Caddy |
-| Caddy | `127.0.0.1` | `8080` | Hanya lewat Cloudflare Tunnel |
-| Mosquitto MQTT | `127.0.0.1` | `1883` | Gateway lokal |
+| gateway | `127.0.0.1` | `3000` | Hanya melalui Caddy |
+| Caddy | `127.0.0.1` | `8080` | Hanya melalui Cloudflare Tunnel |
+| Mosquitto MQTT | `127.0.0.1` | `1883` | gateway lokal |
 | Mosquitto WebSocket | `127.0.0.1` | `8083` | Caddy / Cloudflare Tunnel |
 | cloudflared | keluar | `443` | Cloudflare |
 | SSH | sesuai kebijakan | `22` | Admin |
 
-Jangan bind layanan internal ke `0.0.0.0` kecuali benar-benar diperlukan.
+Layanan internal tidak di-bind ke `0.0.0.0` kecuali diperlukan.
 
 ## 10.3 Cloudflare Tunnel & Caddy
 
-Cloudflare Tunnel menjalankan `cloudflared` di VPS dan mendaftarkan hostname publik, misalnya `adam.example.com`. Konfigurasi ingress minimal:
+Pada topologi contoh, Cloudflare Tunnel menjalankan `cloudflared` di VPS dan mendaftarkan hostname publik, misalnya `gateway.example.invalid`. Konfigurasi ingress minimal:
 
 ```yaml
 tunnel: adam
 credentials-file: /etc/cloudflared/adam.json
 
 ingress:
-  - hostname: adam.example.com
+  - hostname: gateway.example.invalid
     service: http://127.0.0.1:8080
   - service: http_status:404
 ```
@@ -87,11 +87,11 @@ http://127.0.0.1:8080 {
 }
 ```
 
-* Cloudflare menangani TLS di edge; koneksi `cloudflared` → Caddy → Mosquitto berada di localhost.
-* WebSocket MQTT memakai path `/mqtt`.
-* SSE tidak boleh di-buffer. Pastikan Caddy/Cloudflare tidak meng-cache `/events`; gateway mengirim heartbeat setiap 15 detik.
-* Cloudflare Access **opsional** untuk melindungi `/admin*`, `/api/admin/*`, dan `/save`. Jangan memasang Access di `/mqtt`, `/api/call`, `/api/graph`, `/graph.bin`, atau `/events`, karena robot dan user publik membutuhkannya.
-* Jika memakai Cloudflare Access untuk admin, tetap pertahankan login admin di gateway; Access adalah lapisan tambahan, bukan pengganti session.
+* Cloudflare menangani TLS di edge; koneksi `cloudflared` -> Caddy -> Mosquitto berada di localhost.
+* WebSocket MQTT memakai jalur `/mqtt`.
+* SSE tidak boleh di-buffer. Pastikan Caddy/Cloudflare tidak meng-cache `/events`; Gateway mengirim heartbeat setiap 15 detik.
+* Cloudflare Access **opsional** untuk melindungi `/admin*`, `/api/admin/*`, dan `/save`. Access tidak dipasang di `/mqtt`, `/api/call`, `/api/graph`, `/graph.bin`, atau `/events`, karena robot dan pengguna publik membutuhkannya.
+* Jika memakai Cloudflare Access untuk admin, login admin di gateway tetap dipertahankan; Access adalah lapisan tambahan, bukan pengganti sesi.
 
 ## 10.4 Mosquitto
 
@@ -113,7 +113,7 @@ persistence true
 persistence_location /var/lib/mosquitto/
 ```
 
-Buat user gateway dan robot:
+Akun gateway dan robot dibuat dengan:
 
 ```bash
 mosquitto_passwd -c /etc/mosquitto/passwd gateway
@@ -134,20 +134,20 @@ topic read srv/adam/#
 
 Aturan:
 
-* Tidak ada anonymous.
+* Broker MQTT mewajibkan autentikasi.
 * Gateway hanya boleh menulis perintah dan membaca telemetri.
 * Robot hanya boleh menulis telemetri dan membaca perintah.
 * Retain hanya untuk state telemetri (`current_pos`, `status`, `graph_version`, `battery`, `trash`, `online`), bukan perintah.
-* `status` retained adalah last-known untuk web. Gateway tetap mewajibkan heartbeat `online` fresh maksimal 30 detik sebelum dispatch; robot mem-publish heartbeat tiap 10 detik, sedangkan `status` hanya saat berubah.
-* Clean session `true` di robot; subscription dipasang ulang setiap connect.
+* `status` retained adalah last-known untuk web. Gateway tetap mewajibkan heartbeat `online` fresh maksimal 30 detik sebelum dispatch; Robot mem-publish heartbeat tiap 10 detik, sedangkan `status` hanya saat berubah.
+* Clean sesi `true` di robot; subscription dipasang ulang setiap connect.
 * Gunakan QoS 1 untuk seluruh perintah dan telemetri.
 
-## 10.5 Koneksi Robot
+## 10.5 Koneksi robot
 
 Konfigurasi target robot:
 
 ```text
-Broker URI : wss://adam.example.com/mqtt
+Broker URI : wss://gateway.example.invalid/mqtt
 Port       : 443
 TLS        : ya (Cloudflare edge)
 Username   : robot
@@ -164,9 +164,9 @@ Kredensial MQTT disimpan di NVS robot, bukan di source code. Robot juga menyimpa
 
 ### Fallback MQTT langsung
 
-Jika WSS tidak memungkinkan, gunakan MQTT over TLS langsung:
+Jika WSS tidak memungkinkan, MQTT over TLS langsung dapat digunakan:
 
-1. Petakan port publik `8883` di provider/NAT ke VPS `8883`.
+1. Port publik `8883` di provider/NAT dipetakan ke VPS `8883`.
 2. Tambahkan listener TLS di Mosquitto:
 
 ```conf
@@ -177,28 +177,28 @@ certfile /etc/mosquitto/certs/fullchain.pem
 keyfile  /etc/mosquitto/certs/privkey.pem
 ```
 
-3. Terbitkan sertifikat dengan **DNS-01** (bukan HTTP-01), karena port 80 tidak terbuka.
-4. Ubah URI robot menjadi `mqtts://vps.example.com:8883`.
+3. Sertifikat diterbitkan dengan **DNS-01** (bukan HTTP-01), karena port 80 tidak terbuka.
+4. URI robot diubah menjadi `mqtts://broker.example.invalid:8883`.
 
-Fallback ini tidak dipakai secara default: WSS 443 lebih ramah NAT dan firewall. Jika fallback diaktifkan, port 8883 menjadi satu-satunya pengecualian pada firewall; tetap batasi akses dan gunakan TLS. Jangan mengaktifkan dua jalur masuk tanpa alasan operasional.
+Fallback ini tidak digunakan secara default: WSS 443 lebih ramah NAT dan firewall. Jika fallback diaktifkan, port `8883` menjadi satu-satunya pengecualian pada firewall; akses tetap dibatasi dan TLS tetap digunakan. Dua jalur masuk tidak diaktifkan tanpa alasan operasional.
 
 ## 10.6 SQLite
 
 Semua state persisten berada di `data/adam.db`:
 
-* `admins` — akun admin dan password hash.
-* `sessions` — hash token session, waktu kedaluwarsa.
-* `requests` — request_id, target, status, `req_id` wire, timestamps, error.
-* `queue`/view antrean — request `queued`/`dispatched`/`serving`.
-* `graph_versions` — riwayat immutable setiap versi: body matriks 676 byte, daftar node/edge, timestamp.
-* `graph` — pointer ke versi graf aktif dan timestamp deployment.
-* `settings` — flag maintenance dan konfigurasi gateway yang harus bertahan saat restart.
-* `robot_state`/cache — versi graf terakhir yang dilaporkan robot, kesegaran heartbeat, dan timestamp telemetry.
-* `logs` — audit dan kejadian sistem.
+* `admins` - akun admin dan password hash.
+* `sessions` - hash token sesi, waktu kedaluwarsa.
+* `requests` - request_id, target, status, `req_id` wire, timestamps, error.
+* `queue`/view queue - request `queued`/`dispatched`/`serving`.
+* `graph_versions` - riwayat immutable setiap versi: body matriks 676 byte, daftar node/edge, timestamp.
+* `graph` - pointer ke versi graf aktif dan timestamp deployment.
+* `settings` - flag maintenance dan konfigurasi gateway yang harus bertahan saat restart.
+* `robot_state`/cache - versi graf terakhir yang dilaporkan robot, kesegaran heartbeat, dan timestamp telemetry.
+* `logs` - audit dan kejadian sistem.
 
-Versi graf pertama adalah `1`; `0` dicadangkan untuk “graf belum siap”. Setiap save/rollback menambah baris baru di `graph_versions`; baris lama tidak diubah.
+versi graf pertama adalah `1`; `0` dicadangkan untuk "graf belum siap". Setiap save/rollback menambah baris baru di `graph_versions`; baris lama tidak diubah.
 
-Aktifkan WAL:
+WAL diaktifkan dengan:
 
 ```sql
 PRAGMA journal_mode = WAL;
@@ -208,9 +208,9 @@ PRAGMA busy_timeout = 5000;
 
 Aturan:
 
-* Hanya **satu proses gateway** yang boleh menulis. Jangan jalankan mode cluster.
-* File database dan direktori `data/` hanya dapat diakses user service.
-* Backup harian dengan perintah backup SQLite, bukan copy file mentah saat database aktif:
+* Hanya **satu proses gateway** yang boleh menulis; mode cluster tidak digunakan.
+* File database dan direktori `data/` hanya dapat diakses oleh akun service.
+* Backup harian menggunakan perintah backup SQLite, bukan salinan file mentah saat database aktif:
 
 ```bash
 mkdir -p /var/backups/adam
@@ -218,12 +218,12 @@ sqlite3 /opt/adam/data/adam.db \
   ".backup '/var/backups/adam/adam-$(date +%F).db'"
 ```
 
-* Simpan 7–14 backup terakhir, dan uji restore secara berkala.
-* Jangan commit `data/`, `.env`, atau file secret ke Git.
+* 7-14 backup terakhir disimpan, dan restore diuji secara berkala.
+* `data/`, `.env`, dan file secret tidak di-commit ke Git.
 
 ## 10.7 Admin & Autentikasi
 
-Akun admin hanya dibuat lewat CLI di server:
+Akun admin hanya dibuat melalui CLI di server:
 
 ```bash
 node scripts/admin.mjs create admin
@@ -231,20 +231,19 @@ node scripts/admin.mjs reset-password admin
 node scripts/admin.mjs list
 ```
 
-* Tidak ada endpoint registrasi.
-* Tidak ada OAuth, reset password via email, atau TOTP.
+* Akun admin dibuat dan di-reset melalui CLI server.
 * Password disimpan sebagai hash Argon2id.
-* Session memakai cookie `HttpOnly`, `Secure`, `SameSite=Lax`; token disimpan sebagai hash di SQLite.
+* Sesi memakai cookie `HttpOnly`, `Secure`, `SameSite=Lax`; token disimpan sebagai hash di SQLite.
 * Login admin dibatasi rate limit dan dicatat di audit log.
 * Jika memakai Cloudflare Access, akun Access tidak otomatis menjadi admin gateway.
 
 ## 10.8 Proses & Service
 
-Gunakan satu instance gateway. Contoh systemd:
+Satu instance gateway digunakan. Contoh unit systemd:
 
 ```ini
 [Unit]
-Description=ADAM Gateway
+Description=ADAM gateway
 After=network-online.target mosquitto.service
 Wants=network-online.target
 
@@ -264,9 +263,9 @@ PrivateTmp=true
 WantedBy=multi-user.target
 ```
 
-Alternatif PM2: gunakan `instances: 1`. **Jangan** memakai `pm2 start ... -i max` atau cluster mode, karena antrean dan koneksi MQTT harus dimiliki satu proses.
+Alternatif PM2: gunakan `instances: 1`. `pm2 start ... -i max` dan cluster mode tidak digunakan karena queue dan koneksi MQTT harus dimiliki oleh satu proses.
 
-Service lain:
+Service lain diaktifkan dengan:
 
 ```bash
 systemctl enable --now mosquitto
@@ -278,47 +277,47 @@ systemctl enable --now adam-gateway
 ## 10.9 Keamanan
 
 * Firewall default-deny; hanya SSH dari IP admin.
-* Tidak ada port aplikasi/MQTT yang terbuka langsung ke internet.
-* MQTT tanpa anonymous, ACL ketat, password kuat, TLS di edge.
+* Port aplikasi dan MQTT hanya terbuka di loopback; akses publik melewati reverse proxy TLS.
+* MQTT mewajibkan autentikasi, ACL ketat, password kuat, TLS di edge.
 * `allow_anonymous false` dan `acl_file` wajib.
-* `.env` berisi `SESSION_SECRET`, kredensial MQTT, dan konfigurasi sensitif; permission `0600`, owner user service.
-* Rate limit `POST /api/call` (default 1 permintaan/10 detik per IP/`client_id`) dan batas antrean (default 20 `queued`).
-* **Trusted proxy untuk rate limit**: IP asli diambil dari `X-Forwarded-For` pertama yang diteruskan Caddy (yang menerima trafik hanya dari Cloudflare Tunnel di localhost). Header dari sumber lain diabaikan, sehingga IP tidak bisa dipalsukan oleh klien langsung dan seluruh user publik tidak terbaca sebagai satu IP VPS.
-* Validasi ketat input graf di `POST /save`: label `A`–`Z` unik dengan `A` wajib ada, boleh tidak berurutan, maksimal 26 node; bobot `1..63`; tidak ada self-loop/duplicate pair; maksimal satu edge per arah mata angin per node; graf connected dari `A`; reverse edge dibuat otomatis.
-* Jangan mencatat password, token session, atau kredensial MQTT di log.
-* Perbarui Mosquitto, Node, Caddy, dan cloudflared secara berkala.
-* Batasi akses SSH dan gunakan key, bukan password.
+* `.env` berisi `SESSION_SECRET`, kredensial MQTT, dan konfigurasi sensitif; permission `0600`, dimiliki oleh akun service.
+* Rate limit `POST /api/call` (default 1 request/10 detik per IP/`client_id`) dan batas queue (default 20 `queued`).
+* **Trusted proxy untuk rate limit**: IP asli diambil dari `X-Forwarded-For` pertama yang diteruskan Caddy (yang menerima trafik hanya dari Cloudflare Tunnel di localhost). Header dari sumber lain diabaikan, sehingga IP tidak dapat dipalsukan oleh klien langsung dan seluruh pengguna publik tidak terbaca sebagai satu IP VPS.
+* Validasi ketat input graf di `POST /save`: label `A`-`Z` unik dengan `A` wajib ada, boleh tidak berurutan, maksimal 26 node; bobot `1..63`; tidak ada self-loop/duplicate pair; maksimal satu edge per arah mata angin per node; graf terhubung dari `A`; reverse edge dibuat otomatis.
+* Password, token sesi, dan kredensial MQTT tidak dicatat di log.
+* Mosquitto, node, Caddy, dan cloudflared diperbarui secara berkala.
+* Akses SSH dibatasi dan menggunakan key, bukan password.
 
 ## 10.10 Observability & Operasional
 
 * `GET /healthz` memeriksa gateway, SQLite, koneksi MQTT, status online robot, kesegaran heartbeat, maintenance, dan kecocokan versi graf.
 * Log gateway ke journald/PM2; log Mosquitto ke file dengan rotasi.
 * Pantau disk, memori, dan uptime.
-* Alert sederhana jika robot offline, MQTT disconnect, SQLite gagal dibuka, heartbeat `online` hilang lebih dari 30 detik, maintenance aktif terlalu lama, atau `graph_version` robot tidak cocok dengan graf aktif.
+* Alert sederhana jika robot offline, MQTT disconnect, SQLite gagal dibuka, heartbeat `online` hilang lebih dari 30 detik, maintenance aktif terlalu lama, atau `graph_version` Robot tidak cocok dengan graf aktif.
 * Sertakan `request_id`/`req_id` di log untuk melacak satu panggilan dari HTTP sampai `ack`/`error`.
 
-## 10.11 Deployment Graf
+## 10.11 Deployment graf
 
-Graf hanya diaktifkan saat robot boot atau saat admin reset (reset mengunduh ulang `GET /graph.bin`, lihat [docs/07-firmware.md](07-firmware.md) §7.3.2). Tidak ada refresh graf lewat MQTT.
+Graf hanya diaktifkan saat robot boot atau saat admin reset (reset mengunduh ulang `GET /graph.bin`, lihat [docs/07-firmware.md](07-firmware.md) bagian 7.3.2). Tidak ada refresh graf melalui MQTT.
 
-> **Urutan operasional**: nyalakan **gateway (dan tunnel) sebelum robot**. `GET /graph.bin` menunjuk gateway — jika gateway down saat robot boot, 3 percobaan habis → robot `ERROR` + `FETCH_FAILED` dan harus di-reboot **setelah** gateway hidup; tidak ada retry otomatis.
+> **Urutan operasional**: **Gateway (dan tunnel) dinyalakan sebelum robot**. `GET /graph.bin` menunjuk gateway - jika gateway down saat robot boot, 3 percobaan habis -> Robot `ERROR` + `FETCH_FAILED` dan perlu di-reboot **setelah** Gateway hidup; tidak ada retry otomatis.
 
-1. Aktifkan maintenance lewat `POST /api/admin/maintenance` dengan `{ "enabled": true }`. Panggilan baru ditolak `503 maintenance` dan dispatch antrean dihentikan.
-2. Tunggu request aktif selesai, lalu kosongkan antrean lewat admin. `POST /save` ditolak `409` selama masih ada request aktif atau antrean.
-3. Simpan graf baru lewat `POST /save` dalam bentuk JSON `{ nodes, edges }`. Gateway memvalidasi, menulis versi baru ke riwayat, menaikkan nomor versi, dan menahan dispatch.
-4. Jika ada perubahan marka/lintasan fisik, lakukan **sekarang**, saat robot berhenti. Software tidak dapat memverifikasi kesesuaian graf dengan lantai.
-5. Pastikan antrean masih kosong dan maintenance tetap aktif. Matikan robot, pindahkan ke Home `A` menghadap Utara, lalu nyalakan kembali. Untuk perubahan murni software tanpa manipulasi fisik, `POST /api/admin/reset` dapat menggantikan power cycle selama robot sudah berada di `A` menghadap Utara.
-6. Robot mengunduh `GET /graph.bin` secara atomic (header versi dan body 676 byte dari snapshot yang sama). Robot memvalidasi HTTP 200, `X-Graph-Version` bukan `0`, dan body 676 byte; maksimal 3 percobaan dengan jeda 2 detik. Setelah berhasil, robot mem-publish `adam/srv/graph_version`.
+1. Aktifkan maintenance melalui `POST /api/admin/maintenance` dengan `{ "enabled": true }`. Panggilan baru ditolak `503 maintenance` dan dispatch queue dihentikan.
+2. Tunggu request aktif selesai, lalu kosongkan queue melalui admin. `POST /save` ditolak `409` selama masih ada request aktif atau queue.
+3. Simpan graf baru melalui `POST /save` dalam bentuk JSON `{ nodes, edges }`. Gateway memvalidasi, menulis versi baru ke riwayat, menaikkan nomor versi, dan menahan dispatch.
+4. Jika ada perubahan marka/lintasan fisik, perubahan dilakukan saat Robot berhenti. Software tidak dapat memverifikasi kesesuaian graf dengan lantai.
+5. Queue dipastikan tetap kosong dan maintenance tetap aktif. Robot dimatikan, dipindahkan ke Home `A` menghadap Utara, lalu dinyalakan kembali. Untuk perubahan murni software tanpa manipulasi fisik, `POST /api/admin/reset` dapat menggantikan power cycle selama robot sudah berada di `A` menghadap Utara.
+6. Robot mengunduh `GET /graph.bin` secara atomic (header versi dan body 676 byte dari snapshot yang sama). Robot memvalidasi HTTP 200, `X-Graph-Version` bukan `0`, dan body 676 byte; maksimal 3 percobaan dengan jeda 2 detik. Setelah berhasil, Robot mem-publish `adam/srv/graph_version`.
 7. Gateway membandingkan versi. Setelah versi cocok, heartbeat fresh, dan status `IDLE`, nonaktifkan maintenance. Dispatch baru dilanjutkan.
 
-Jika langkah 6 gagal setelah 3 percobaan, robot mem-publish `adam/srv/error` `FETCH_FAILED`, `graph_version = 0`, `status = ERROR`, dan tidak retry otomatis; reset atau reboot mengulang langkah 6. Gateway tetap menahan dispatch. Jangan mengirim graf lewat MQTT atau memaksa robot menerima job dengan graf lama.
+Jika langkah 6 gagal setelah 3 percobaan, Robot mem-publish `adam/srv/error` `FETCH_FAILED`, `graph_version = 0`, `status = ERROR`, dan tidak melakukan retry otomatis; reset atau reboot mengulang langkah 6. Gateway tetap menahan dispatch. Graf tidak boleh dikirim melalui MQTT, dan Robot tidak boleh dipaksa menerima job dengan graf lama.
 
 Rollback:
 
-1. Lihat riwayat lewat `GET /api/admin/graph/versions`.
+1. Lihat riwayat melalui `GET /api/admin/graph/versions`.
 2. Panggil `POST /api/admin/graph/rollback` dengan `{ "version": <lama> }`. Gateway membuat **versi baru** dari snapshot lama; nomor versi tidak diturunkan.
-3. Ulangi prosedur maintenance dan reboot di atas. Jangan mengubah baris versi secara manual di SQLite.
+3. Ulangi prosedur maintenance dan reboot di atas. Baris versi tidak boleh diubah secara manual di SQLite.
 
 ## 10.12 Batasan
 
-Satu VPS adalah **single point of failure**. Untuk R&D ini disengaja agar antrean, SQLite, dan MQTT tetap sederhana. Jika nanti butuh ketersediaan tinggi, antrean perlu dipisah ke penyimpanan bersama dan gateway harus memakai mekanisme kepemilikan tunggal; jangan hanya menambah instance kedua di belakang load balancer.
+Satu VPS adalah **single point of failure**. Desain satu host dipilih untuk menjaga queue, SQLite, dan MQTT tetap sederhana. Untuk ketersediaan tinggi, queue perlu dipisah ke penyimpanan bersama dan gateway perlu memakai mekanisme kepemilikan tunggal; penambahan instance kedua di belakang load balancer saja tidak mencukupi.

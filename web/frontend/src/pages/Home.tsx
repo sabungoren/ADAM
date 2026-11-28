@@ -32,7 +32,7 @@ export const Home: React.FC<HomeProps> = ({ onGoToEditor }) => {
   const [calling, setCalling] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'info' | 'error'; message: string } | null>(null);
 
-  // Pan and Zoom for Home Map (Drag / Touch Swipeable on Mobile)
+  // Pan dan zoom graph dengan geseran mouse atau sentuhan
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 30, y: 30 });
   const [zoom, setZoom] = useState<number>(0.9);
   const [isDraggingMap, setIsDraggingMap] = useState(false);
@@ -40,7 +40,7 @@ export const Home: React.FC<HomeProps> = ({ onGoToEditor }) => {
 
   const mapContainerRef = useRef<HTMLDivElement>(null);
 
-  // Fallback layout if node has no saved position
+  // Tata letak default ketika posisi node tidak tersedia
   const getNodePos = (nodeId: string) => {
     if (positions[nodeId]) {
       return positions[nodeId];
@@ -51,9 +51,9 @@ export const Home: React.FC<HomeProps> = ({ onGoToEditor }) => {
     return { x: 100 + col * 150, y: 100 + row * 140 };
   };
 
-  // Pointer / Touch Handlers for Dragging the Map
+  // Penanganan geseran pointer untuk memindahkan graph
   const handlePointerDown = (e: React.PointerEvent) => {
-    // If user clicked directly on a node button, don't start drag
+    // Geseran graph tidak dimulai ketika tombol node yang diklik
     if ((e.target as HTMLElement).closest('.node-btn')) return;
 
     setIsDraggingMap(true);
@@ -85,7 +85,7 @@ export const Home: React.FC<HomeProps> = ({ onGoToEditor }) => {
     setZoom(0.9);
   };
 
-  // 1-Click Call Armada to Selected Node
+  // Memanggil armada ke node terpilih dengan satu klik
   const handleCall = async (targetNode: string) => {
     setSelectedNode(targetNode);
     setCalling(true);
@@ -98,28 +98,28 @@ export const Home: React.FC<HomeProps> = ({ onGoToEditor }) => {
       if (res.data?.status === 'already_here') {
         setFeedback({
           type: 'info',
-          message: `Tempat sampah sudah berada di Node ${targetNode}! Silakan buang sampah Anda langsung ke wadah.`,
+          message: `tempat sampah sudah berada di node ${targetNode}. Silakan buang sampah langsung ke tempat sampah.`,
         });
       } else if (res.data?.status === 'already_queued') {
         setFeedback({
           type: 'info',
-          message: `Node ${targetNode} sudah ada di dalam antrean pemanggilan (Nomor Antrean: #${res.data?.queue_position}).`,
+          message: `Node ${targetNode} sudah ada di dalam queue pemanggilan (nomor queue: #${res.data?.queue_position}).`,
         });
       } else if (res.data?.status === 'in_progress') {
         setFeedback({
           type: 'info',
-          message: `Tempat sampah saat ini sedang meluncur / melayani lokasi Node ${targetNode}.`,
+          message: `tempat sampah saat ini sedang meluncur / melayani lokasi node ${targetNode}.`,
         });
       } else {
         setFeedback({
           type: 'success',
-          message: `Panggilan berhasil dikirim! Armada dijadwalkan menuju Node ${targetNode} (Antrean #${res.data?.queue_position}).`,
+          message: `Panggilan terkirim. Armada dijadwalkan menuju node ${targetNode} (queue #${res.data?.queue_position}).`,
         });
       }
     } else {
       setFeedback({
         type: 'error',
-        message: res.error || `Gagal memanggil tempat sampah ke Node ${targetNode}.`,
+        message: res.error || `Gagal memanggil tempat sampah ke node ${targetNode}.`,
       });
     }
   };
@@ -127,12 +127,12 @@ export const Home: React.FC<HomeProps> = ({ onGoToEditor }) => {
   const currentCoords = getNodePos(telemetry.pos.current);
   const nextCoords = telemetry.pos.next ? getNodePos(telemetry.pos.next) : null;
 
-  // Check state for selectedNode
+  // Memeriksa status node terpilih
   const isRobotHere = telemetry.pos.current === selectedNode && !telemetry.pos.next && telemetry.status === 'IDLE';
   const isRobotHeadingHere = telemetry.pos.next === selectedNode;
   const activeReqForSelected = telemetry.queue.find(q => q.node === selectedNode);
 
-  // Human-readable status label
+  // Label status yang mudah dibaca
   const getStatusLabel = () => {
     switch (telemetry.status) {
       case 'IDLE':
@@ -140,7 +140,7 @@ export const Home: React.FC<HomeProps> = ({ onGoToEditor }) => {
       case 'MOVING':
         return 'MOVING (Sedang Bergerak)';
       case 'DWELL':
-        return 'DWELL (Membuka Tutup Sampah)';
+        return 'DWELL (Membuka Tutup trash)';
       case 'ERROR':
         return 'ERROR (Kendala / Butuh Reset)';
       default:
@@ -150,15 +150,15 @@ export const Home: React.FC<HomeProps> = ({ onGoToEditor }) => {
 
   return (
     <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-4 sm:space-y-6">
-      {/* Top Section: Ringkasan Status & Kapasitas Sampah */}
+      {/* Ringkasan status dan kapasitas sampah */}
       <div className="bg-dark-900 border border-dark-800 p-4 rounded-2xl shadow-xl space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-dark-800 pb-3">
           <div className="space-y-0.5">
             <h1 className="text-base sm:text-lg font-black text-white tracking-wide break-words">
-              Pusat Kendali & Panggilan Tempat Sampah A.D.A.M
+              Pusat Kendali & Panggilan tempat sampah ADAM
             </h1>
             <p className="text-xs text-gray-400 break-words">
-              Panggil tempat sampah otomatis ke lokasi Anda. Sistem menggunakan antrean FIFO.
+              Panggil tempat sampah otomatis ke lokasi Anda. Sistem menggunakan queue FIFO.
             </p>
           </div>
           <button
@@ -166,13 +166,13 @@ export const Home: React.FC<HomeProps> = ({ onGoToEditor }) => {
             className="self-start sm:self-auto px-3 py-1.5 rounded-xl text-xs font-bold bg-dark-950 text-cyan-400 border border-dark-700 hover:bg-dark-800 flex items-center space-x-1.5 transition"
           >
             <PenTool className="w-3.5 h-3.5 flex-shrink-0" />
-            <span>Desain Peta</span>
+            <span>Desain graph</span>
           </button>
         </div>
 
-        {/* Status Indicators Cards (1 Komponen Per Baris pada Mobile) */}
+        {/* Kartu indikator status, satu kartu per baris pada mobile */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-          {/* Card 1: Kapasitas Sampah (Ditaruh di kanan atas sesuai instruksi) */}
+          {/* Kartu kapasitas sampah */}
           <div className="bg-dark-950 border border-dark-800 p-3 rounded-xl flex items-center space-x-3">
             <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 border ${
               telemetry.trash >= 95 
@@ -183,20 +183,20 @@ export const Home: React.FC<HomeProps> = ({ onGoToEditor }) => {
             </div>
             <div className="min-w-0 flex-1">
               <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider block">
-                Kapasitas Sampah
+                Kapasitas trash
               </span>
               <div className="flex items-baseline space-x-1.5">
                 <span className={`text-base font-black ${telemetry.trash >= 95 ? 'text-rose-400' : 'text-white'}`}>
                   {telemetry.trash}%
                 </span>
                 <span className="text-[11px] text-gray-400">
-                  {telemetry.trash >= 95 ? '(Wadah Penuh)' : '(Tersedia)'}
+                  {telemetry.trash >= 95 ? '(tempat sampah penuh)' : '(Tersedia)'}
                 </span>
               </div>
             </div>
           </div>
 
-          {/* Card 2: Status Operasional Robot (IDLE / MOVING / DWELL / ERROR) */}
+          {/* Kartu status operasional robot */}
           <div className="bg-dark-950 border border-dark-800 p-3 rounded-xl flex items-center space-x-3">
             <div className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 border ${
               telemetry.status === 'ERROR'
@@ -217,7 +217,7 @@ export const Home: React.FC<HomeProps> = ({ onGoToEditor }) => {
             </div>
           </div>
 
-          {/* Card 3: Posisi Armada Terkini */}
+          {/* Kartu posisi armada terkini */}
           <div className="bg-dark-950 border border-dark-800 p-3 rounded-xl flex items-center space-x-3">
             <div className="w-10 h-10 rounded-xl bg-cyan-500/10 text-cyan-400 border border-cyan-500/30 flex items-center justify-center flex-shrink-0">
               <Navigation className="w-5 h-5" />
@@ -227,52 +227,52 @@ export const Home: React.FC<HomeProps> = ({ onGoToEditor }) => {
                 Lokasi Armada
               </span>
               <span className="text-xs font-bold text-white block">
-                {telemetry.pos.next ? `Bergerak ke Node ${telemetry.pos.next}` : `Di Node ${telemetry.pos.current}`}
+                {telemetry.pos.next ? `Bergerak ke node ${telemetry.pos.next}` : `Di node ${telemetry.pos.current}`}
               </span>
             </div>
           </div>
         </div>
       </div>
 
-      {/* Main Grid: Map Section (Left) & Call / Queue Panel (Right) */}
+      {/* Grid utama: graph di kiri dan panel panggilan di kanan */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        {/* Left Column (7 Cols): Touch-Draggable Orthogonal Map Canvas */}
+        {/* Kolom graph yang dapat digeser di edge kiri */}
         <div className="lg:col-span-7 space-y-3">
           <div className="bg-dark-900 border border-dark-800 p-3.5 sm:p-4 rounded-2xl shadow-xl space-y-3">
-            {/* Header Canvas dengan Kontrol Geser & Zoom */}
+            {/* Header kanvas dengan kontrol geser dan zoom */}
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-dark-800 pb-2.5">
               <div>
-                <h2 className="text-xs sm:text-sm font-extrabold text-white">Denah Peta Lintasan Armada</h2>
-                <p className="text-[11px] text-gray-400">Sentuh / usap layar untuk menggeser peta. Klik node untuk memanggil.</p>
+                <h2 className="text-xs sm:text-sm font-extrabold text-white">Denah graph Path Armada</h2>
+                <p className="text-[11px] text-gray-400">Sentuh / usap layar untuk menggeser graph. Klik node untuk memanggil.</p>
               </div>
 
-              {/* Tombol Kontrol Peta */}
+              {/* Tombol kontrol graph */}
               <div className="flex items-center space-x-1.5 self-start sm:self-auto">
                 <button
                   onClick={() => handleZoom(0.15)}
                   className="p-1.5 rounded-lg bg-dark-950 text-gray-300 hover:text-white border border-dark-800 transition"
-                  title="Perbesar Peta"
+                  title="Perbesar graph"
                 >
                   <ZoomIn className="w-4 h-4" />
                 </button>
                 <button
                   onClick={() => handleZoom(-0.15)}
                   className="p-1.5 rounded-lg bg-dark-950 text-gray-300 hover:text-white border border-dark-800 transition"
-                  title="Perkecil Peta"
+                  title="Perkecil graph"
                 >
                   <ZoomOut className="w-4 h-4" />
                 </button>
                 <button
                   onClick={handleResetMap}
                   className="p-1.5 rounded-lg bg-dark-950 text-gray-300 hover:text-white border border-dark-800 transition"
-                  title="Pusatkan Peta"
+                  title="Pusatkan graph"
                 >
                   <Maximize className="w-4 h-4" />
                 </button>
               </div>
             </div>
 
-            {/* Draggable Map Canvas Area */}
+            {/* Area kanvas graph yang dapat digeser */}
             <div
               ref={mapContainerRef}
               onPointerDown={handlePointerDown}
@@ -280,7 +280,7 @@ export const Home: React.FC<HomeProps> = ({ onGoToEditor }) => {
               onPointerUp={handlePointerUp}
               className="canvas-grid relative w-full h-[380px] sm:h-[500px] rounded-xl border border-dark-800 overflow-hidden cursor-grab active:cursor-grabbing select-none touch-none"
             >
-              {/* World Transform Layer (Geser & Zoom Bebas) */}
+              {/* Lapisan transformasi graph */}
               <div
                 style={{
                   transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
@@ -288,13 +288,13 @@ export const Home: React.FC<HomeProps> = ({ onGoToEditor }) => {
                 }}
                 className="absolute inset-0 pointer-events-auto"
               >
-                {/* Compass Rose at Top Right (Matching Image 2) */}
+                {/* Kompas di pojok kanan atas */}
                 <div className="absolute top-4 left-[960px] pointer-events-none opacity-40 select-none flex flex-col items-center">
                   <Compass className="w-16 h-16 text-cyan-500" />
                   <span className="text-[9px] font-extrabold tracking-widest text-cyan-400 mt-0.5">UTARA (N)</span>
                 </div>
 
-                {/* SVG Lines Layer (Strictly Horizontal and Vertical Only) */}
+                {/* Lapisan SVG untuk garis horizontal dan vertikal */}
                 <svg className="absolute inset-0 w-[4000px] h-[4000px] pointer-events-none">
                   {edges.map((edge, idx) => {
                     const p1 = getNodePos(edge.from);
@@ -315,7 +315,7 @@ export const Home: React.FC<HomeProps> = ({ onGoToEditor }) => {
                           strokeWidth="3.5"
                           strokeLinecap="round"
                         />
-                        {/* Distance / Weight Badge */}
+                        {/* Label jarak atau weight */}
                         <g transform={`translate(${midX}, ${midY})`}>
                           <rect
                             x="-16"
@@ -339,7 +339,7 @@ export const Home: React.FC<HomeProps> = ({ onGoToEditor }) => {
                   })}
                 </svg>
 
-                {/* Animated Moving Armada Marker */}
+                {/* Penanda armada yang bergerak */}
                 <FleetRobotMarker
                   currentPos={currentCoords}
                   nextPos={nextCoords}
@@ -348,7 +348,7 @@ export const Home: React.FC<HomeProps> = ({ onGoToEditor }) => {
                   nextNode={telemetry.pos.next}
                 />
 
-                {/* Circular Nodes Matching Image 2 */}
+                {/* node berbentuk lingkaran */}
                 {nodes.map(nodeId => {
                   const pos = getNodePos(nodeId);
                   const isHome = nodeId === 'A';
@@ -378,7 +378,7 @@ export const Home: React.FC<HomeProps> = ({ onGoToEditor }) => {
                           ? 'bg-dark-900 border-[3px] border-cyan-400 ring-2 ring-cyan-500/40 text-white'
                           : 'bg-dark-900 border-2 border-slate-600 hover:border-cyan-400 text-gray-100'
                       }`}
-                      title={`Klik untuk memanggil armada ke Node ${nodeId}`}
+                      title={`Klik untuk memanggil armada ke node ${nodeId}`}
                     >
                       {nodeId}
                     </button>
@@ -389,16 +389,16 @@ export const Home: React.FC<HomeProps> = ({ onGoToEditor }) => {
           </div>
         </div>
 
-        {/* Right Column (5 Cols): Call Controls & Antrean FIFO */}
+        {/* Kolom kontrol panggilan dan queue FIFO di edge kanan */}
         <div className="lg:col-span-5 space-y-4">
-          {/* Box 1: Panggil Tempat Sampah */}
+          {/* Panel panggilan tempat sampah */}
           <div className="bg-dark-900 border border-dark-800 p-4 sm:p-5 rounded-2xl shadow-xl space-y-3.5">
             <h2 className="text-xs sm:text-sm font-extrabold text-white border-b border-dark-800 pb-2.5 flex items-center space-x-2">
               <MapPin className="w-4 h-4 text-cyan-400 flex-shrink-0" />
-              <span>Panggil Tempat Sampah ke Lokasi Anda</span>
+              <span>Panggil tempat sampah ke Lokasi Anda</span>
             </h2>
 
-            {/* Grid Tombol Pilihan Node */}
+            {/* Grid tombol pilihan node */}
             <div className="space-y-1.5">
               <label className="block text-xs font-semibold text-gray-300">
                 Pilih Titik Lokasi Panggilan:
@@ -423,26 +423,26 @@ export const Home: React.FC<HomeProps> = ({ onGoToEditor }) => {
               </div>
             </div>
 
-            {/* Big Action Button or Status Info */}
+            {/* Tombol aksi utama atau informasi status */}
             <div className="pt-1">
               {isRobotHere ? (
                 <div className="bg-emerald-950/60 border border-emerald-800 p-3.5 rounded-xl text-xs text-emerald-300 space-y-1 text-center">
                   <CheckCircle2 className="w-5 h-5 mx-auto text-emerald-400" />
-                  <p className="font-bold">Tempat sampah sudah berada di Node {selectedNode}!</p>
-                  <p className="text-[11px] text-emerald-400/80">Silakan buang sampah Anda ke wadah.</p>
+                  <p className="font-bold">tempat sampah sudah berada di node {selectedNode}.</p>
+                  <p className="text-[11px] text-emerald-400/80">Silakan buang sampah Anda ke tempat sampah.</p>
                 </div>
               ) : isRobotHeadingHere ? (
                 <div className="bg-cyan-950/60 border border-cyan-800 p-3.5 rounded-xl text-xs text-cyan-300 space-y-1 text-center">
                   <Navigation className="w-5 h-5 mx-auto text-cyan-400 animate-pulse" />
-                  <p className="font-bold">Tempat sampah sedang meluncur ke Node {selectedNode}!</p>
+                  <p className="font-bold">tempat sampah sedang meluncur ke node {selectedNode}.</p>
                   <p className="text-[11px] text-cyan-400/80">Harap menunggu beberapa saat.</p>
                 </div>
               ) : activeReqForSelected ? (
                 <div className="bg-cyan-950/60 border border-cyan-800 p-3.5 rounded-xl text-xs text-cyan-300 space-y-2 text-center">
                   <Clock className="w-5 h-5 mx-auto text-cyan-400" />
-                  <p className="font-bold">Rute ke Node {selectedNode} sudah dalam antrean!</p>
+                  <p className="font-bold">path ke node {selectedNode} sudah dalam queue.</p>
                   <p className="text-[11px] text-cyan-400/80">
-                    Posisi antrean: #{activeReqForSelected.queue_position || 1}
+                    Posisi queue: #{activeReqForSelected.queue_position || 1}
                   </p>
                   {activeReqForSelected.status === 'queued' && (
                     <button
@@ -470,7 +470,7 @@ export const Home: React.FC<HomeProps> = ({ onGoToEditor }) => {
               )}
             </div>
 
-            {/* Feedback Notification Banner */}
+            {/* Notifikasi hasil panggilan */}
             {feedback && (
               <div
                 className={`p-3 rounded-xl border text-xs font-semibold flex items-center justify-between ${
@@ -489,11 +489,11 @@ export const Home: React.FC<HomeProps> = ({ onGoToEditor }) => {
             )}
           </div>
 
-          {/* Box 2: Daftar Antrean Real-Time FIFO (Akan Kosong saat Belum Ada Pemanggilan) */}
+          {/* Daftar queue FIFO secara real-time */}
           <div className="bg-dark-900 border border-dark-800 p-4 sm:p-5 rounded-2xl shadow-xl space-y-3">
             <div className="flex items-center justify-between border-b border-dark-800 pb-2">
               <h3 className="font-bold text-xs uppercase tracking-wider text-gray-300">
-                Daftar Antrean Saat Ini (FIFO)
+                Daftar queue Saat Ini (FIFO)
               </h3>
               <span className="text-[11px] font-bold text-cyan-400 bg-dark-950 px-2 py-0.5 rounded border border-dark-800">
                 {telemetry.queue.length} Menunggu
@@ -502,7 +502,7 @@ export const Home: React.FC<HomeProps> = ({ onGoToEditor }) => {
 
             {telemetry.queue.length === 0 ? (
               <div className="text-center py-6 text-gray-500 text-xs space-y-1">
-                <p className="font-semibold text-gray-400">Belum ada antrean panggilan.</p>
+                <p className="font-semibold text-gray-400">Belum ada queue panggilan.</p>
                 <p className="text-[11px] text-gray-600">Armada siap menerima panggilan ke node mana pun.</p>
               </div>
             ) : (
@@ -519,7 +519,7 @@ export const Home: React.FC<HomeProps> = ({ onGoToEditor }) => {
                       }`}
                     >
                       <div className="flex items-center space-x-2">
-                        <span className="font-bold">Node {req.node}</span>
+                        <span className="font-bold">node {req.node}</span>
                         {req.queue_position && (
                           <span className="text-[10px] font-mono text-cyan-400 bg-dark-900 px-1.5 py-0.5 rounded">
                             #{req.queue_position}

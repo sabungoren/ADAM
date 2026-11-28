@@ -2,6 +2,7 @@ package config
 
 import (
 	"bufio"
+	"fmt"
 	"os"
 	"strconv"
 	"strings"
@@ -21,24 +22,32 @@ type Config struct {
 	EmbeddedMQTT  bool
 }
 
-func LoadConfig() *Config {
+func LoadConfig() (*Config, error) {
 	loadDotEnv(".env")
+
+	// Nilai yang menentukan akses admin dan origin tidak memakai default agar
+	// konfigurasi yang belum diisi tidak diam-diam memakai kredensial umum.
+	for _, key := range []string{"ADMIN_EMAIL", "ADMIN_PASSWORD", "SESSION_SECRET", "CORS_ORIGIN"} {
+		if os.Getenv(key) == "" {
+			return nil, fmt.Errorf("%s wajib diisi", key)
+		}
+	}
 
 	cfg := &Config{
 		Port:          getEnvInt("PORT", 5194),
 		Host:          getEnv("HOST", "0.0.0.0"),
 		DatabasePath:  getEnv("DATABASE_PATH", "./data/adam.db"),
 		MQTTBroker:    getEnv("MQTT_BROKER", "mqtt://127.0.0.1:1883"),
-		MQTTUsername:  getEnv("MQTT_USERNAME", "gateway"),
-		MQTTPassword:  getEnv("MQTT_PASSWORD", "adam_secret_password"),
-		AdminEmail:    getEnv("ADMIN_EMAIL", "smartadam@smartadam.my.id"),
-		AdminPassword: getEnv("ADMIN_PASSWORD", "smartadam"),
-		SessionSecret: getEnv("SESSION_SECRET", "adam_super_secret_session_key_2026"),
-		CorsOrigin:    getEnv("CORS_ORIGIN", "http://localhost:5193"),
+		MQTTUsername:  getEnv("MQTT_USERNAME", "mqtt-user-not-configured"),
+		MQTTPassword:  getEnv("MQTT_PASSWORD", "mqtt-password-not-configured"),
+		AdminEmail:    os.Getenv("ADMIN_EMAIL"),
+		AdminPassword: os.Getenv("ADMIN_PASSWORD"),
+		SessionSecret: os.Getenv("SESSION_SECRET"),
+		CorsOrigin:    os.Getenv("CORS_ORIGIN"),
 		EmbeddedMQTT:  getEnvBool("EMBEDDED_MQTT", true),
 	}
 
-	return cfg
+	return cfg, nil
 }
 
 func loadDotEnv(filepath string) {

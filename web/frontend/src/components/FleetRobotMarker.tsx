@@ -19,7 +19,7 @@ export const FleetRobotMarker: React.FC<FleetRobotMarkerProps> = ({
 }) => {
   const [animProgress, setAnimProgress] = useState(0);
 
-  // Smooth interpolation along the horizontal/vertical line
+  // Interpolasi posisi marker di sepanjang path
   useEffect(() => {
     if (status === 'MOVING' && nextPos) {
       setAnimProgress(0);
@@ -51,7 +51,7 @@ export const FleetRobotMarker: React.FC<FleetRobotMarkerProps> = ({
       }}
       className="absolute pointer-events-none z-30 select-none"
     >
-      {/* Outer beacon pulse */}
+      {/* Efek denyut di luar penanda */}
       {status === 'MOVING' && (
         <span className="absolute inset-0 rounded-full bg-cyan-400/30 animate-ping" />
       )}
@@ -59,7 +59,7 @@ export const FleetRobotMarker: React.FC<FleetRobotMarkerProps> = ({
         <span className="absolute inset-0 rounded-full bg-amber-400/30 animate-pulse" />
       )}
 
-      {/* Main Circular AMR Armada Beacon */}
+      {/* Penanda utama armada AMR */}
       <div
         className={`relative w-11 h-11 rounded-full flex flex-col items-center justify-center border-2 shadow-xl ${
           status === 'ERROR'
@@ -77,7 +77,7 @@ export const FleetRobotMarker: React.FC<FleetRobotMarkerProps> = ({
           <Navigation className="w-5 h-5 fill-current" />
         )}
 
-        {/* Small floating label */}
+        {/* Label posisi di bawah penanda */}
         <div className="absolute -bottom-5 bg-dark-950 border border-dark-700 px-1.5 py-0.5 rounded text-[9px] font-bold text-gray-200 whitespace-nowrap shadow">
           {status === 'MOVING' && nextNode ? `Menuju ${nextNode}` : `Node ${currentNode}`}
         </div>

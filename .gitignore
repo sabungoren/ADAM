@@ -1,7 +1,3 @@
-# ==============================================================================
-# Project A.D.A.M - Git Ignore Configuration
-# ==============================================================================
-
 # Dependencies
 node_modules/
 **/node_modules/
@@ -17,7 +13,7 @@ build/
 **/build/
 *.local
 
-# Environment variables & secrets (Wajib diabaikan agar tidak bocor ke publik)
+# Environment variables & secrets
 .env
 .env.*
 !.env.example

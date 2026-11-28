@@ -5,7 +5,7 @@ import (
 )
 
 func TestGraphValidationAndMatrix(t *testing.T) {
-	// 1. Test Valid Graph
+	// 1. graf valid.
 	g := &GraphData{
 		Nodes: []string{"A", "B", "C"},
 		Edges: []Edge{
@@ -15,18 +15,18 @@ func TestGraphValidationAndMatrix(t *testing.T) {
 	}
 
 	if err := ValidateGraph(g); err != nil {
-		t.Fatalf("Graf valid gagal divalidasi: %v", err)
+		t.Fatalf("graf valid gagal divalidasi: %v", err)
 	}
 
 	matrix, err := BuildMatrix(g)
 	if err != nil {
-		t.Fatalf("Gagal membangun matriks: %v", err)
+		t.Fatalf("Gagal membangun matrix: %v", err)
 	}
 	if len(matrix) != TotalBytes {
-		t.Fatalf("Panjang matriks harus %d, didapat %d", TotalBytes, len(matrix))
+		t.Fatalf("Panjang matrix harus %d, didapat %d", TotalBytes, len(matrix))
 	}
 
-	// Check A -> B
+	// Memeriksa A -> B.
 	// A = 0, B = 1
 	aToB := matrix[0*MatrixSize+1]
 	wAB, dAB := DecodeByte(aToB)
@@ -34,14 +34,14 @@ func TestGraphValidationAndMatrix(t *testing.T) {
 		t.Fatalf("A->B salah: weight=%d (ekspektasi 12), dir=%d (ekspektasi North 0)", wAB, dAB)
 	}
 
-	// Check B -> A (anti-symmetric: South, weight 12)
+	// Memeriksa B -> A (anti-simetris: South, weight 12).
 	bToA := matrix[1*MatrixSize+0]
 	wBA, dBA := DecodeByte(bToA)
 	if wBA != 12 || dBA != DirSouth {
 		t.Fatalf("B->A salah: weight=%d (ekspektasi 12), dir=%d (ekspektasi South 2)", wBA, dBA)
 	}
 
-	// 2. Test Invalid: Missing Node A
+	// 2. graph tidak valid: node A tidak ada.
 	invalidMissingA := &GraphData{
 		Nodes: []string{"B", "C"},
 		Edges: []Edge{
@@ -49,10 +49,10 @@ func TestGraphValidationAndMatrix(t *testing.T) {
 		},
 	}
 	if err := ValidateGraph(invalidMissingA); err == nil {
-		t.Fatalf("Ekspektasi error karena Node A wajib ada")
+		t.Fatalf("Ekspektasi error karena node A wajib ada")
 	}
 
-	// 3. Test Invalid: Two edges in same direction from node A
+	// 3. graph tidak valid: dua edge searah dari node A.
 	invalidSameDir := &GraphData{
 		Nodes: []string{"A", "B", "C"},
 		Edges: []Edge{
@@ -61,20 +61,20 @@ func TestGraphValidationAndMatrix(t *testing.T) {
 		},
 	}
 	if err := ValidateGraph(invalidSameDir); err == nil {
-		t.Fatalf("Ekspektasi error karena ada 2 edge searah (North) dari Node A")
+		t.Fatalf("Ekspektasi error karena ada 2 edge searah (North) dari node A")
 	}
 
-	// 4. Test Invalid: Disconnected node
+	// 4. graph tidak valid: node terputus.
 	invalidDisconnected := &GraphData{
 		Nodes: []string{"A", "B", "C", "D"},
 		Edges: []Edge{
 			{From: "A", To: "B", Weight: 5, Direction: "N"},
 			{From: "B", To: "C", Weight: 10, Direction: "E"},
-			// D is disconnected
+			// node D terputus.
 		},
 	}
 	if err := ValidateGraph(invalidDisconnected); err == nil {
-		t.Fatalf("Ekspektasi error karena Node D terputus dari Home A")
+		t.Fatalf("Ekspektasi error karena node D terputus dari Home A")
 	}
 }
 
@@ -116,7 +116,7 @@ func TestFindShortestPathKToB(t *testing.T) {
 	}
 	for i := range path {
 		if path[i] != expected[i] {
-			t.Fatalf("Path salah di indeks %d: got %v, want %v", i, path, expected)
+			t.Fatalf("path salah di indeks %d: got %v, want %v", i, path, expected)
 		}
 	}
 }

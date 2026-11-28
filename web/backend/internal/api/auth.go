@@ -57,7 +57,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Create session
+	// Membuat session baru.
 	sessionBytes := make([]byte, 16)
 	tokenBytes := make([]byte, 32)
 	_, _ = rand.Read(sessionBytes)
@@ -67,11 +67,11 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 	token := hex.EncodeToString(tokenBytes)
 
 	if err := h.database.CreateSession(sessionID, token, admin.ID, 7*24*time.Hour); err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Gagal membuat sesi"})
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Gagal membuat session"})
 		return
 	}
 
-	// Set cookie: sessionID:token
+	// Menyimpan cookie dengan format sessionID:token.
 	cookieVal := sessionID + ":" + token
 	http.SetCookie(w, &http.Cookie{
 		Name:     SessionCookieName,
@@ -79,7 +79,7 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		Path:     "/",
 		Expires:  time.Now().Add(7 * 24 * time.Hour),
 		HttpOnly: true,
-		Secure:   false, // Set true in production behind HTTPS
+		Secure:   false, // Aktifkan saat layanan berjalan melalui HTTPS.
 		SameSite: http.SameSiteLaxMode,
 	})
 

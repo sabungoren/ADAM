@@ -21,7 +21,7 @@ type QueueEngine struct {
 	activeID       int64
 	dispatchedTime time.Time
 	ackReceived    bool
-	autoSimulate   bool // If robot is offline, can auto-simulate for easy testing
+	autoSimulate   bool // Mengaktifkan simulasi otomatis saat robot offline.
 }
 
 func NewQueueEngine(database *db.DB, mqttClient *mqtt.GatewayClient, hub *sse.Hub) *QueueEngine {
@@ -30,10 +30,10 @@ func NewQueueEngine(database *db.DB, mqttClient *mqtt.GatewayClient, hub *sse.Hu
 		mqttClient:   mqttClient,
 		hub:          hub,
 		stopChan:     make(chan struct{}),
-		autoSimulate: false, // Disabled by default; antrean bersih dan hanya memproses jika robot online
+		autoSimulate: false, // Nonaktif secara default; gateway hanya memproses queue saat robot online.
 	}
 
-	// Wire MQTT callbacks
+	// Menghubungkan callback MQTT ke engine.
 	mqttClient.SetCallbacks(qe.HandleAck, qe.HandleError)
 
 	return qe
@@ -81,30 +81,30 @@ func (qe *QueueEngine) evaluateQueue() {
 	qe.Lock()
 	defer qe.Unlock()
 
-	// 1. Check if there is already an active in-flight request
+	// 1. Memeriksa apakah sudah ada request in-flight aktif.
 	inFlight, err := qe.database.GetActiveInFlightRequest()
 	if err != nil {
-		log.Printf("[Queue Engine] Error cek in-flight: %v", err)
+		log.Printf("[queue Engine] error cek in-flight: %v", err)
 		return
 	}
 	if inFlight != nil {
-		// Already handling a job
+		// request lain masih diproses.
 		return
 	}
 
-	// 2. Check if there are queued requests
+	// 2. Memeriksa keberadaan request dalam queue.
 	oldest, err := qe.database.GetOldestQueuedRequest()
 	if err != nil || oldest == nil {
 		return
 	}
 
-	// 3. Gate checks from docs/06-protocol.md
-	// Check Maintenance
+	// 3. Memeriksa prasyarat pengiriman.
+	// Mode pemeliharaan harus nonaktif.
 	if qe.database.GetMaintenance() {
 		return
 	}
 
-	// Check Active Graph Version
+	// versi graf aktif harus tersedia.
 	activeGraph, _, err := qe.database.GetActiveGraph()
 	if err != nil || activeGraph == nil {
 		return
@@ -119,7 +119,7 @@ func (qe *QueueEngine) evaluateQueue() {
 	botGraphVer := state.GraphVersion
 	state.RUnlock()
 
-	// If autoSimulate is true and robot is not online, simulate robot online and ready
+	// Saat simulasi otomatis aktif dan robot offline, gunakan keadaan robot yang siap melayani.
 	if !online && qe.autoSimulate {
 		qe.mqttClient.UpdateSimulatedTelemetry("IDLE", "A", "", 100, 10, uint32(activeGraph.Version))
 		online = true
@@ -129,36 +129,36 @@ func (qe *QueueEngine) evaluateQueue() {
 		botGraphVer = uint32(activeGraph.Version)
 	}
 
-	// Check Online & Heartbeat (<= 30s)
+	// Memeriksa status online dan heartbeat (maksimal 30 detik).
 	if !online || time.Since(lastHeartbeat) > 30*time.Second {
 		return
 	}
 
-	// Check Status IDLE
+	// Memeriksa status IDLE.
 	if status != "IDLE" {
 		return
 	}
 
-	// Check Trash level < 95%
+	// Memeriksa kapasitas sampah di bawah 95%.
 	if trash >= 95 {
-		log.Printf("[Queue Engine] Tempat sampah penuh (%d%%). Menolak dispatch.", trash)
+		log.Printf("[queue Engine] tempat sampah penuh (%d%%). Menolak dispatch.", trash)
 		return
 	}
 
-	// Check Graph Version Match
+	// Memeriksa kesesuaian versi graph.
 	if botGraphVer != uint32(activeGraph.Version) || botGraphVer == 0 {
-		log.Printf("[Queue Engine] Versi graf robot (%d) tidak cocok dengan gateway (%d)", botGraphVer, activeGraph.Version)
+		log.Printf("[queue] versi graph robot (%d) tidak cocok dengan gateway (%d)", botGraphVer, activeGraph.Version)
 		return
 	}
 
-	// 4. Dispatch the job
+	// 4. Mengirim job ke robot.
 	wireReqID := uint16(oldest.RequestID & 0xFFFF)
 	if wireReqID == 0 {
 		wireReqID = 1
 	}
 
 	if err := qe.database.MarkDispatched(oldest.RequestID, int(wireReqID)); err != nil {
-		log.Printf("[Queue Engine] Gagal tandai dispatched: %v", err)
+		log.Printf("[queue Engine] Gagal tandai dispatched: %v", err)
 		return
 	}
 
@@ -167,17 +167,17 @@ func (qe *QueueEngine) evaluateQueue() {
 	qe.dispatchedTime = time.Now()
 	qe.ackReceived = false
 
-	log.Printf("[Queue Engine] Dispatch request_id=%d (req_id=0x%04X) ke Node %s", oldest.RequestID, wireReqID, oldest.Node)
-	_ = qe.database.AddLog("info", "request.dispatched", &oldest.RequestID, func(i int) *int { return &i }(int(wireReqID)), "", fmt.Sprintf("moveto terkirim ke robot (target Node %s)", oldest.Node))
+	log.Printf("[queue Engine] Dispatch request_id=%d (req_id=0x%04X) ke node %s", oldest.RequestID, wireReqID, oldest.Node)
+	_ = qe.database.AddLog("info", "request.dispatched", &oldest.RequestID, func(i int) *int { return &i }(int(wireReqID)), "", fmt.Sprintf("moveto terkirim ke robot (target node %s)", oldest.Node))
 
-	// Send via MQTT
+	// Mengirim perintah melalui MQTT.
 	sendErr := qe.mqttClient.PublishMoveTo(wireReqID, oldest.Node)
 	if sendErr != nil {
-		log.Printf("[Queue Engine] Info MQTT publish: %v", sendErr)
+		log.Printf("[queue Engine] Info MQTT publish: %v", sendErr)
 	}
 
-	// Hanya simulasikan pergerakan robot jika Mode Auto-Simulate diaktifkan oleh admin!
-	// Jika nonaktif, gateway hanya mengirim MQTT ke armada fisik dan tidak mensimulasikan pergerakan.
+	// Simulasi pergerakan hanya berjalan saat mode auto-simulate aktif.
+	// Saat nonaktif, gateway hanya mengirim perintah ke armada fisik.
 	if qe.autoSimulate {
 		qe.mqttClient.SimulateRobotFlow(wireReqID, oldest.Node, activeGraph)
 	}
@@ -202,17 +202,17 @@ func (qe *QueueEngine) evaluateInFlight() {
 	next := state.NextNode
 	state.RUnlock()
 
-	// 1. Check completion: Robot is IDLE at target node
+	// 1. Memeriksa penyelesaian: robot berstatus IDLE di node target.
 	if inFlight.Status == "serving" && status == "IDLE" && cur == inFlight.Node && next == "" {
-		qe.completeRequest(inFlight.RequestID, inFlight.Node, "done", fmt.Sprintf("Robot selesai di Node %s.", inFlight.Node))
+		qe.completeRequest(inFlight.RequestID, inFlight.Node, "done", fmt.Sprintf("robot selesai di node %s.", inFlight.Node))
 		return
 	}
 
-	// 2. Ack Timeout (10 seconds)
+	// 2. Batas waktu ACK (10 detik).
 	if inFlight.Status == "dispatched" && !qe.ackReceived && inFlight.DispatchedAt != nil {
 		if now.Sub(*inFlight.DispatchedAt) > 10*time.Second {
-			log.Printf("[Queue Engine] ACK timeout untuk request_id=%d. Melakukan rekonsiliasi...", inFlight.RequestID)
-			// Reconciliation rules from docs/06-protocol.md
+			log.Printf("[queue Engine] ACK timeout untuk request_id=%d. Melakukan rekonsiliasi...", inFlight.RequestID)
+			// Rekonsiliasi status berdasarkan posisi robot: MOVING, DWELL, atau IDLE di node target.
 			if status == "MOVING" && next == inFlight.Node {
 				_ = qe.database.UpdateRequestStatus(inFlight.RequestID, "serving", "", "")
 				qe.ackReceived = true
@@ -220,19 +220,19 @@ func (qe *QueueEngine) evaluateInFlight() {
 				_ = qe.database.UpdateRequestStatus(inFlight.RequestID, "serving", "", "")
 				qe.ackReceived = true
 			} else if status == "IDLE" && cur == inFlight.Node {
-				qe.completeRequest(inFlight.RequestID, inFlight.Node, "done", fmt.Sprintf("Robot selesai di Node %s.", inFlight.Node))
+				qe.completeRequest(inFlight.RequestID, inFlight.Node, "done", fmt.Sprintf("robot selesai di node %s.", inFlight.Node))
 				return
 			} else if status == "ERROR" {
-				qe.completeRequest(inFlight.RequestID, inFlight.Node, "failed", "Robot dalam status ERROR")
+				qe.completeRequest(inFlight.RequestID, inFlight.Node, "failed", "robot dalam status ERROR")
 				return
 			}
 		}
 	}
 
-	// 3. Job Deadline (3 minutes)
+	// 3. Batas waktu job (3 menit).
 	if inFlight.DispatchedAt != nil && now.Sub(*inFlight.DispatchedAt) > 3*time.Minute {
-		log.Printf("[Queue Engine] Job deadline (3m) terlampaui untuk request_id=%d", inFlight.RequestID)
-		qe.completeRequest(inFlight.RequestID, inFlight.Node, "failed", "Robot tidak menyelesaikan panggilan dalam batas waktu 3 menit.")
+		log.Printf("[queue Engine] job deadline (3m) terlampaui untuk request_id=%d", inFlight.RequestID)
+		qe.completeRequest(inFlight.RequestID, inFlight.Node, "failed", "robot tidak menyelesaikan panggilan dalam batas waktu 3 menit.")
 		return
 	}
 }
@@ -244,7 +244,7 @@ func (qe *QueueEngine) completeRequest(requestID int64, node, status, message st
 	qe.activeID = 0
 	qe.activeReqID = 0
 
-	// Broadcast call result
+	// Menyiarkan hasil panggilan.
 	qe.hub.Broadcast("call_result", map[string]interface{}{
 		"request_id": requestID,
 		"node":       node,
@@ -273,11 +273,11 @@ func (qe *QueueEngine) HandleAck(reqID uint16, result byte) {
 	switch result {
 	case mqtt.AckAccepted:
 		_ = qe.database.UpdateRequestStatus(inFlight.RequestID, "serving", "", "")
-		_ = qe.database.AddLog("info", "robot.ack", &inFlight.RequestID, func(i int) *int { return &i }(int(reqID)), "ACCEPTED", "Job diterima ke mailbox robot")
+		_ = qe.database.AddLog("info", "robot.ack", &inFlight.RequestID, func(i int) *int { return &i }(int(reqID)), "ACCEPTED", "job diterima ke mailbox robot")
 		qe.BroadcastQueueUpdate()
 
 	case mqtt.AckBusy:
-		// Return to queued
+		// Mengembalikan request ke queue.
 		_ = qe.database.UpdateRequestStatus(inFlight.RequestID, "queued", "", "")
 		qe.BroadcastQueueUpdate()
 
@@ -296,19 +296,19 @@ func (qe *QueueEngine) HandleError(reqID uint16, code byte) {
 	defer qe.Unlock()
 
 	codeStr := mqtt.ErrorToString(code)
-	log.Printf("[Queue Engine] Robot melaporkan error: %s (req_id=0x%04X)", codeStr, reqID)
+	log.Printf("[queue Engine] robot melaporkan error: %s (req_id=0x%04X)", codeStr, reqID)
 
 	inFlight, _ := qe.database.GetActiveInFlightRequest()
 	if inFlight != nil {
-		msg := fmt.Sprintf("Robot error %s: panggilan dibatalkan.", codeStr)
+		msg := fmt.Sprintf("robot error %s: panggilan dibatalkan.", codeStr)
 		qe.completeRequest(inFlight.RequestID, inFlight.Node, "failed", msg)
 	}
 
-	// Policy per docs/06-protocol.md §6.3:
-	// Cancel all queued requests when robot errors
+	// Kebijakan pembatalan:
+	// Membatalkan seluruh request dalam queue saat robot melaporkan error.
 	cancelled, err := qe.database.ClearAllQueuedRequests()
 	if err == nil && cancelled > 0 {
-		log.Printf("[Queue Engine] Membatalkan %d request antrean karena robot ERROR", cancelled)
+		log.Printf("[queue Engine] Membatalkan %d request queue karena robot ERROR", cancelled)
 	}
 
 	qe.BroadcastQueueUpdate()

@@ -6,57 +6,57 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-// Server -> robot topics (docs/06-protocol.md)
+// Topik server -> robot.
 #define MQTT_MOVE_TOPIC "srv/adam/moveto"
 #define MQTT_RESET_TOPIC "srv/adam/reset"
 
-// Robot -> server topics, all QoS 1. State telemetry is retained, ack/error
-// are not.
+// Topik robot -> server, semua QoS 1. Telemetri status dipertahankan (retain), ack/error
+// tidak.
 #define MQTT_ACK_TOPIC "adam/srv/ack"
 #define MQTT_CURRENT_POS_TOPIC "adam/srv/current_pos"     // [current:1][next:1], next = 0
-#define MQTT_STATUS_TOPIC "adam/srv/status"               // 1-byte adam_status_t
-#define MQTT_BATTERY_TOPIC "adam/srv/battery"             // 1-byte 0..100
-#define MQTT_TRASH_TOPIC "adam/srv/trash"                 // 1-byte 0..100 (100 = full)
-#define MQTT_ERROR_TOPIC "adam/srv/error"                 // [req_id:2][code:1], no retain
-#define MQTT_GRAPH_VERSION_TOPIC "adam/srv/graph_version" // [version:4] little-endian, retain
-#define MQTT_ONLINE_TOPIC "adam/srv/online"               // 0x00/0x01, retain, LWT 0x00
+#define MQTT_STATUS_TOPIC "adam/srv/status"               // 1 byte adam_status_t
+#define MQTT_BATTERY_TOPIC "adam/srv/battery"             // 1 byte, 0..100
+#define MQTT_TRASH_TOPIC "adam/srv/trash"                 // 1 byte, 0..100 (100 = penuh)
+#define MQTT_ERROR_TOPIC "adam/srv/error"                 // [req_id:2][code:1], tanpa retain
+#define MQTT_GRAPH_VERSION_TOPIC "adam/srv/graph_version" // [version:4] little-endian, dipertahankan
+#define MQTT_ONLINE_TOPIC "adam/srv/online"               // 0x00/0x01, dipertahankan, LWT 0x00
 
-// Start the MQTT client and its helper tasks (validation, telemetry); waits
-// for the boot fetch to settle first
-// @return ESP_OK on success
+// Memulai klien MQTT dan tugas pembantunya (validasi, telemetri); menunggu
+// pengambilan boot selesai terlebih dahulu.
+// @return ESP_OK jika berhasil.
 esp_err_t mqtt_app_start(void);
 
-// Publish a raw payload
-// @param topic full topic string
-// @param data payload bytes
-// @param len payload length in bytes
-// @param qos QoS level, 0..2
-// @param retain true to keep the message as the last known value
+// Mempublikasikan payload mentah.
+// @param topic string topik lengkap.
+// @param data byte payload.
+// @param len panjang payload dalam byte.
+// @param qos level QoS, 0..2.
+// @param retain true untuk menyimpan pesan sebagai nilai terakhir yang diketahui.
 void mqtt_publish(const char* topic, const char* data, int len, int qos, int retain);
 
-// Publish a 1-byte payload (battery, trash, status, online heartbeat)
-// @param topic full topic string
-// @param data byte value to publish
-// @param qos QoS level, 0..2
-// @param retain true to keep the message as the last known value
+// Mempublikasikan payload 1 byte (battery, trash, status, heartbeat online).
+// @param topic string topik lengkap.
+// @param data nilai byte yang dipublikasikan.
+// @param qos level QoS, 0..2.
+// @param retain true untuk menyimpan pesan sebagai nilai terakhir yang diketahui.
 void mqtt_publish_u8(const char* topic, uint8_t data, int qos, int retain);
 
-// Publish the installed graph version (adam/srv/graph_version, retained)
-// @param version version to publish, 0 = not ready
+// Mempublikasikan versi graf terpasang (adam/srv/graph_version, retain).
+// @param version versi yang dipublikasikan, 0 = belum siap.
 void mqtt_publish_graph_version(uint32_t version);
 
-// Get the next command (move), blocking, called by the Route Finder
-// @param job the fetched job, valid only when true is returned
-// @return true when a job was fetched
+// Mengambil perintah berikutnya (move), memblokir, dipanggil oleh Route Finder.
+// @param job job yang diambil, valid hanya saat true dikembalikan.
+// @return true jika job berhasil diambil.
 bool mqtt_get_job_blocked(adam_job_t* job);
 
-// Flush the command queue (called on error recovery, spec 07.2)
+// Mengosongkan queue perintah (dipanggil saat pemulihan error).
 void mqtt_flush_jobs(void);
 
-// Raise the firmware's own auto-park job back to Home 'A' when the trash
-// reaches the full threshold (spec 07.6). Internal job: no ack is sent for it
-// and the executor skips the dwell at Home (protocol.h adam_job_t.internal).
-// Callable from any task; dropped while the mailbox is not ready yet.
+// Membuat job parkir otomatis internal ke Home 'A' saat level sampah
+// mencapai ambang penuh. job internal: tidak ada ack yang dikirim untuknya
+// dan executor melewati dwell di Home (lihat adam_job_t.internal di protocol.h).
+// Dapat dipanggil dari tugas mana pun; request diabaikan saat kotak surat belum siap.
 void mqtt_enqueue_internal_home(void);
 
-#endif // SRC_MQTT_H
+#endif

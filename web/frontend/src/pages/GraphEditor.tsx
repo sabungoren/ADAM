@@ -38,18 +38,18 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
   const { graph: activeGraph, telemetry, refreshGraph } = useTelemetry();
   const { isAdmin, login } = useAuth();
 
-  const [adminEmail, setAdminEmail] = useState('smartadam@smartadam.my.id');
-  const [adminPassword, setAdminPassword] = useState('smartadam');
+  const [adminEmail, setAdminEmail] = useState('');
+  const [adminPassword, setAdminPassword] = useState('');
   const [authError, setAuthError] = useState<string | null>(null);
 
-  // Local editable graph state
+  // State graph yang dapat diedit secara lokal
   const [nodes, setNodes] = useState<string[]>(['A']);
   const [edges, setEdges] = useState<GraphEdge[]>([]);
   const [nodePositions, setNodePositions] = useState<Record<string, { x: number; y: number }>>({
     A: { x: 120, y: 120 },
   });
 
-  // If not admin, block access and present login gate!
+  // Akses dibatasi dan formulir login ditampilkan untuk bukan administrator
   if (!isAdmin) {
     const handleLogin = async (e: React.FormEvent) => {
       e.preventDefault();
@@ -68,8 +68,8 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
           </div>
           <h1 className="text-2xl font-black text-white">Akses Terbatas: Administrator Only</h1>
           <p className="text-xs text-gray-400 leading-relaxed">
-            Halaman Graph Editor berisi konfigurasi topologi peta dan koordinat fisik pergerakan armada Project A.D.A.M.
-            Hanya administrator yang berhak mengedit topologi lintasan.
+            Halaman graph editor berisi konfigurasi topologi graf dan koordinat fisik pergerakan armada ADAM.
+            Hanya administrator yang berhak mengedit topologi path.
           </p>
         </div>
 
@@ -107,48 +107,48 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
             type="submit"
             className="w-full py-3 rounded-xl font-bold text-sm bg-gradient-to-r from-cyan-500 to-cyan-600 text-dark-950 hover:brightness-110 shadow-lg shadow-cyan-500/20 transition"
           >
-            Masuk untuk Membuka Graph Editor
+            Masuk untuk membuka graph editor
           </button>
         </form>
       </div>
     );
   }
 
-  // Canvas Pan & Zoom (Draw.io infinite canvas feel)
+  // Kanvas dengan pan dan zoom
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 80, y: 40 });
   const [zoom, setZoom] = useState<number>(1);
   const [isPanning, setIsPanning] = useState(false);
   const [startPanMouse, setStartPanMouse] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
 
-  // Selection & Modal States
+  // State seleksi dan modal
   const [selectedNode, setSelectedNode] = useState<string | null>(null);
   const [selectedEdge, setSelectedEdge] = useState<GraphEdge | null>(null);
   const [editingEdge, setEditingEdge] = useState<GraphEdge | null>(null);
   const [edgeWeightInput, setEdgeWeightInput] = useState<number>(10);
 
-  // Dragging connection line state
+  // State garis hubungan yang sedang ditarik
   const [dragConnection, setDragConnection] = useState<DragConnectionState | null>(null);
 
-  // Dragging node state
+  // State node yang sedang dipindahkan
   const [draggingNode, setDraggingNode] = useState<{ id: string; startNodeX: number; startNodeY: number; startMouseX: number; startMouseY: number } | null>(null);
 
-  // Status feedback
+  // State notifikasi status
   const [statusMessage, setStatusMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [isSaving, setIsSaving] = useState(false);
 
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Load from backend active graph
+  // Memuat graf aktif dari backend
   useEffect(() => {
     if (activeGraph && activeGraph.nodes && activeGraph.nodes.length > 0) {
       setNodes(activeGraph.nodes);
       setEdges(activeGraph.edges || []);
 
-      // If backend saved positions exist, use them!
+      // Posisi dari backend digunakan jika tersedia
       if (activeGraph.positions && Object.keys(activeGraph.positions).length > 0) {
         setNodePositions(activeGraph.positions);
       } else {
-        // Fallback default layout
+        // Tata letak default ketika posisi tidak tersedia
         const pos: Record<string, { x: number; y: number }> = {};
         activeGraph.nodes.forEach((n, idx) => {
           const col = idx % 5;
@@ -160,7 +160,7 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
     }
   }, [activeGraph]);
 
-  // Find next available uppercase letter A..Z
+  // Mencari huruf berikutnya yang belum digunakan (A..Z)
   const getNextAvailableLabel = (): string | null => {
     for (let c = 65; c <= 90; c++) {
       const char = String.fromCharCode(c);
@@ -180,11 +180,11 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
     }
   };
 
-  // 1. CLICK ARROW: Spawns new node strictly aligned horizontally or vertically!
+  // Klik panah: membuat node baru sejajar secara horizontal atau vertikal
   const handleArrowClick = (fromNode: string, dir: Direction, e: React.MouseEvent) => {
     e.stopPropagation();
 
-    // Check if direction already taken
+    // Memeriksa apakah direction tersebut sudah digunakan
     const existing = edges.find(
       edge => (edge.from === fromNode && edge.direction === dir) ||
               (edge.to === fromNode && getOppositeDir(edge.direction) === dir)
@@ -192,7 +192,7 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
     if (existing) {
       setStatusMessage({
         type: 'error',
-        text: `Node ${fromNode} sudah memiliki hubungan pada arah ${dir}`,
+        text: `node ${fromNode} sudah memiliki hubungan pada arah ${dir}`,
       });
       return;
     }
@@ -204,7 +204,7 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
     }
 
     const fromPos = nodePositions[fromNode] || { x: 200, y: 200 };
-    // Strict orthogonal offsets (Horizontal: deltaX = 160, deltaY = 0 | Vertical: deltaX = 0, deltaY = 140)
+    // Perpindahan tegak lurus: horizontal 160 px, vertikal 140 px
     let newX = fromPos.x;
     let newY = fromPos.y;
 
@@ -221,7 +221,7 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
       [nextLabel]: { x: newX, y: newY },
     }));
 
-    // Add bidirectional edge
+    // Menambahkan hubungan dua direction
     const newEdge: GraphEdge = {
       from: fromNode,
       to: nextLabel,
@@ -233,11 +233,11 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
 
     setStatusMessage({
       type: 'success',
-      text: `Node '${nextLabel}' berhasil ditambahkan di arah ${dir} dari '${fromNode}'.`,
+      text: `node '${nextLabel}' berhasil ditambahkan di arah ${dir} dari '${fromNode}'.`,
     });
   };
 
-  // 2. DRAG ARROW: Drag connection line to existing node
+  // Menarik panah: menghubungkan node yang sudah ada
   const handleArrowMouseDown = (fromNode: string, dir: Direction, e: React.MouseEvent) => {
     e.stopPropagation();
     const fromPos = nodePositions[fromNode] || { x: 200, y: 200 };
@@ -252,9 +252,9 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
     });
   };
 
-  // Canvas Mouse Down: Start Pan or Deselect
+  // Menekan kanvas: memulai pan atau menghapus seleksi
   const handleCanvasMouseDown = (e: React.MouseEvent) => {
-    // Only pan if clicking canvas background directly
+    // Pan dimulai hanya ketika latar kanvas yang diklik
     if ((e.target as HTMLElement).closest('.node-box') || (e.target as HTMLElement).closest('.edge-line')) {
       return;
     }
@@ -264,7 +264,7 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
     setSelectedEdge(null);
   };
 
-  // Canvas Mouse Move (Pan, Node Drag, Connection Drag)
+  // Menggerakkan pointer: pan, pemindahan node, atau penarikan hubungan
   const handleCanvasMouseMove = (e: React.MouseEvent) => {
     if (isPanning) {
       setPan({
@@ -279,13 +279,13 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
       const rawX = (e.clientX - rect.left - pan.x) / zoom;
       const rawY = (e.clientY - rect.top - pan.y) / zoom;
 
-      // Lock drag line strictly horizontal or vertical based on starting arrow direction!
+      // Garis ditahan tetap horizontal atau vertikal sesuai direction panah awal
       let lockedX = rawX;
       let lockedY = rawY;
       if (dragConnection.fromDirection === 'N' || dragConnection.fromDirection === 'S') {
-        lockedX = dragConnection.startX; // Pure vertical
+        lockedX = dragConnection.startX; // Garis vertikal
       } else {
-        lockedY = dragConnection.startY; // Pure horizontal
+        lockedY = dragConnection.startY; // Garis horizontal
       }
 
       setDragConnection(prev => prev ? { ...prev, currentX: lockedX, currentY: lockedY } : null);
@@ -296,7 +296,7 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
       const deltaX = (e.clientX - draggingNode.startMouseX) / zoom;
       const deltaY = (e.clientY - draggingNode.startMouseY) / zoom;
 
-      // Snap to 20px grid
+      // Posisi node dibulatkan ke grid 20 px
       const targetX = Math.round((draggingNode.startNodeX + deltaX) / 20) * 20;
       const targetY = Math.round((draggingNode.startNodeY + deltaY) / 20) * 20;
 
@@ -307,7 +307,7 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
     }
   };
 
-  // Canvas Mouse Up
+  // Melepas pointer pada kanvas
   const handleCanvasMouseUp = (e: React.MouseEvent) => {
     if (isPanning) {
       setIsPanning(false);
@@ -318,7 +318,7 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
       const mouseX = (e.clientX - rect.left - pan.x) / zoom;
       const mouseY = (e.clientY - rect.top - pan.y) / zoom;
 
-      // Check which node the mouse was dropped onto
+      // Menentukan node tujuan saat pointer dilepas
       for (const [nodeId, pos] of Object.entries(nodePositions)) {
         if (nodeId !== dragConnection.fromNode) {
           const dist = Math.hypot(mouseX - pos.x, mouseY - pos.y);
@@ -336,13 +336,13 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
     }
   };
 
-  // Connect two nodes strictly orthogonal
+  // Menghubungkan dua node dengan garis horizontal atau vertikal
   const connectNodes = (fromNode: string, toNode: string, dir: Direction) => {
     const pairExists = edges.some(
       e => (e.from === fromNode && e.to === toNode) || (e.from === toNode && e.to === fromNode)
     );
     if (pairExists) {
-      setStatusMessage({ type: 'error', text: `Node ${fromNode} dan ${toNode} sudah terhubung` });
+      setStatusMessage({ type: 'error', text: `node ${fromNode} dan ${toNode} sudah terhubung` });
       return;
     }
 
@@ -351,7 +351,7 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
            (e.to === fromNode && getOppositeDir(e.direction) === dir)
     );
     if (fromHasDir) {
-      setStatusMessage({ type: 'error', text: `Node ${fromNode} sudah memiliki edge di arah ${dir}` });
+      setStatusMessage({ type: 'error', text: `node ${fromNode} sudah memiliki edge di arah ${dir}` });
       return;
     }
 
@@ -363,23 +363,23 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
     if (toHasOppDir) {
       setStatusMessage({
         type: 'error',
-        text: `Node ${toNode} sudah memiliki edge di arah ${oppDir} (koneksi terbalik)`,
+        text: `node ${toNode} sudah memiliki edge di arah ${oppDir} (koneksi terbalik)`,
       });
       return;
     }
 
-    // Align target node coordinate to guarantee 100% straight horizontal or vertical line!
+    // Koordinat node tujuan disejajarkan agar garis tetap lurus
     const fromPos = nodePositions[fromNode];
     const toPos = nodePositions[toNode];
     if (fromPos && toPos) {
       if (dir === 'E' || dir === 'W') {
-        // Must have same Y coordinate
+        // Koordinat Y disamakan
         setNodePositions(prev => ({
           ...prev,
           [toNode]: { ...toPos, y: fromPos.y }
         }));
       } else {
-        // Must have same X coordinate
+        // Koordinat X disamakan
         setNodePositions(prev => ({
           ...prev,
           [toNode]: { ...toPos, x: fromPos.x }
@@ -400,7 +400,7 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
     });
   };
 
-  // Zoom handlers
+  // Pengatur zoom
   const handleZoom = (delta: number) => {
     setZoom(prev => Math.min(2.5, Math.max(0.4, Number((prev + delta).toFixed(2)))));
   };
@@ -410,10 +410,10 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
     setZoom(1);
   };
 
-  // Delete Node
+  // Menghapus node
   const handleDeleteNode = (nodeId: string) => {
     if (nodeId === 'A') {
-      setStatusMessage({ type: 'error', text: "Node 'A' adalah Home Node wajib dan tidak boleh dihapus!" });
+      setStatusMessage({ type: 'error', text: "Node 'A' adalah node Home wajib dan tidak boleh dihapus." });
       return;
     }
 
@@ -428,10 +428,10 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
     if (selectedNode === nodeId) {
       setSelectedNode(null);
     }
-    setStatusMessage({ type: 'success', text: `Node '${nodeId}' dan seluruh hubungannya telah dihapus.` });
+    setStatusMessage({ type: 'success', text: `node '${nodeId}' dan seluruh hubungannya telah dihapus.` });
   };
 
-  // Delete Edge
+  // Menghapus hubungan
   const handleDeleteEdge = (edge: GraphEdge) => {
     setEdges(prev => prev.filter(e => !(e.from === edge.from && e.to === edge.to)));
     setSelectedEdge(null);
@@ -439,7 +439,7 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
     setStatusMessage({ type: 'success', text: `Garis hubungan antara ${edge.from} dan ${edge.to} telah dihapus.` });
   };
 
-  // Save modified edge properties
+  // Menyimpan perubahan properti hubungan
   const handleSaveEdgeProperty = () => {
     if (!editingEdge) return;
     const w = Math.max(1, Math.min(edgeWeightInput, 63));
@@ -450,10 +450,10 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
     setStatusMessage({ type: 'success', text: `Panjang bobot lintasan diubah menjadi ${w} meter` });
   };
 
-  // Save Graph via POST /save (Checkmark button action)
+  // Menyimpan graph melalui POST /save
   const handleSaveGraph = async () => {
     if (!nodes.includes('A')) {
-      setStatusMessage({ type: 'error', text: "Node 'A' wajib ada sebagai Home Node" });
+      setStatusMessage({ type: 'error', text: "Node 'A' wajib ada sebagai node Home" });
       return;
     }
 
@@ -464,7 +464,7 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
       const payload: GraphData = {
         nodes: [...nodes].sort(),
         edges: edges,
-        positions: nodePositions, // Persist exact positions to SQLite!
+        positions: nodePositions, // Posisi node disimpan ke database
       };
 
       const res = await fetch('/save', {
@@ -477,7 +477,7 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
       if (res.ok) {
         setStatusMessage({
           type: 'success',
-          text: `Graf berhasil disimpan sebagai Versi ${data.version}! Perubahan tersimpan permanen di database.`,
+          text: `graph tersimpan sebagai version ${data.version}. Perubahan tersimpan permanen di database.`,
         });
         refreshGraph();
       } else {
@@ -489,12 +489,12 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
         } else {
           setStatusMessage({
             type: 'error',
-            text: data.message || data.error || 'Gagal menyimpan graf ke database',
+            text: data.message || data.error || 'Gagal menyimpan graph ke database',
           });
         }
       }
     } catch (err: any) {
-      setStatusMessage({ type: 'error', text: `Kesalahan jaringan: ${err.message}` });
+      setStatusMessage({ type: 'error', text: `error jaringan: ${err.message}` });
     } finally {
       setIsSaving(false);
     }
@@ -502,24 +502,24 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
 
   return (
     <div className="relative w-full h-[calc(100vh-4rem)] overflow-hidden bg-dark-950 select-none">
-      {/* Floating Top Toolbar (Draw.io Style) */}
+      {/* Bilah alat melayang di bagian atas */}
       <div className="absolute top-4 left-4 right-4 z-30 pointer-events-none flex flex-wrap items-center justify-between gap-3">
-        {/* Left: Info Card */}
+        {/* Kartu informasi di edge kiri */}
         <div className="pointer-events-auto bg-dark-900/90 backdrop-blur-md border border-dark-700 px-4 py-2 rounded-2xl shadow-xl flex items-center space-x-3">
           <div className="flex items-center space-x-2">
-            <span className="font-extrabold text-sm text-white">Graph Editor</span>
+            <span className="font-extrabold text-sm text-white">graph editor</span>
             <span className="text-[10px] font-bold bg-dark-800 text-cyan-400 border border-dark-700 px-2 py-0.5 rounded-full">
-              {nodes.length} Node &bull; {edges.length} Lintasan
+              {nodes.length} node - {edges.length} edge
             </span>
           </div>
           <div className="hidden sm:block text-[11px] text-gray-400 border-l border-dark-700 pl-3">
-            Garis hanya horizontal/vertikal. Belokan 90° harus melewati node.
+            Garis hanya horizontal/vertikal. Belokan 90 derajat harus melewati node.
           </div>
         </div>
 
-        {/* Right: Actions (Centang Simpan, Maintenance, Zoom) */}
+        {/* Tombol aksi di edge kanan */}
         <div className="pointer-events-auto flex items-center space-x-2">
-          {/* Zoom & View Controls */}
+          {/* Kontrol zoom dan tampilan */}
           <div className="bg-dark-900/90 backdrop-blur-md border border-dark-700 p-1 rounded-2xl shadow-xl flex items-center space-x-1">
             <button
               onClick={() => handleZoom(0.15)}
@@ -544,7 +544,7 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
             </button>
           </div>
 
-          {/* Save Checkmark Button */}
+          {/* Tombol simpan graph */}
           <button
             onClick={handleSaveGraph}
             disabled={isSaving}
@@ -553,15 +553,15 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
                 ? 'bg-gray-700 text-gray-400 cursor-not-allowed'
                 : 'bg-emerald-500 hover:bg-emerald-400 text-dark-950 shadow-emerald-500/25'
             }`}
-            title="Klik centang untuk menyimpan graf ke server"
+            title="Klik centang untuk menyimpan graph ke server"
           >
             <Check className="w-4 h-4 stroke-[3]" />
-            <span>{isSaving ? 'Menyimpan...' : 'Simpan Graf'}</span>
+            <span>{isSaving ? 'Menyimpan...' : 'Simpan graph'}</span>
           </button>
         </div>
       </div>
 
-      {/* Floating Status Notification Banner */}
+      {/* Notifikasi status melayang */}
       {statusMessage && (
         <div className="absolute top-20 left-1/2 -translate-x-1/2 z-40 max-w-md w-full px-4 pointer-events-auto">
           <div
@@ -586,7 +586,7 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
         </div>
       )}
 
-      {/* Infinite Canvas Container (Pan & Zoom) */}
+      {/* Area kanvas dengan pan dan zoom */}
       <div
         ref={containerRef}
         onMouseDown={handleCanvasMouseDown}
@@ -594,7 +594,7 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
         onMouseUp={handleCanvasMouseUp}
         className="canvas-grid w-full h-full cursor-grab active:cursor-grabbing overflow-hidden relative"
       >
-        {/* World Transform Layer */}
+        {/* Lapisan transformasi kanvas */}
         <div
           style={{
             transform: `translate(${pan.x}px, ${pan.y}px) scale(${zoom})`,
@@ -602,13 +602,13 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
           }}
           className="absolute inset-0 pointer-events-auto"
         >
-          {/* Compass Rose on Top Right (Matching Image 2) */}
+          {/* Kompas di pojok kanan atas */}
           <div className="absolute top-8 left-[980px] pointer-events-none opacity-40 select-none flex flex-col items-center">
             <Compass className="w-20 h-20 text-cyan-500" />
             <span className="text-[10px] font-black tracking-widest text-cyan-400 mt-1">UTARA</span>
           </div>
 
-          {/* SVG Layer for Strictly Horizontal and Vertical Edges */}
+          {/* Lapisan SVG untuk garis horizontal dan vertikal */}
           <svg className="absolute inset-0 w-[5000px] h-[5000px] pointer-events-none">
             {edges.map((edge, idx) => {
               const p1 = nodePositions[edge.from];
@@ -625,7 +625,7 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
 
               return (
                 <g key={`edge-${idx}`} className="pointer-events-auto cursor-pointer">
-                  {/* Invisible wide line for easy click */}
+                  {/* Garis lebar tak terlihat untuk memudahkan klik */}
                   <line
                     x1={p1.x}
                     y1={p1.y}
@@ -639,7 +639,7 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
                       setEdgeWeightInput(edge.weight);
                     }}
                   />
-                  {/* Strictly Horizontal/Vertical Line */}
+                  {/* Garis horizontal atau vertikal */}
                   <line
                     x1={p1.x}
                     y1={p1.y}
@@ -650,7 +650,7 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
                     strokeLinecap="round"
                   />
 
-                  {/* Weight Badge (Click to Edit) */}
+                  {/* Label weight yang dapat diklik untuk diedit */}
                   <g
                     transform={`translate(${midX}, ${midY})`}
                     onClick={() => {
@@ -682,7 +682,7 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
               );
             })}
 
-            {/* Active Drag Connection Line (Orthogonal locked) */}
+            {/* Garis hubungan yang sedang ditarik */}
             {dragConnection && (
               <line
                 x1={dragConnection.startX}
@@ -696,7 +696,7 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
             )}
           </svg>
 
-          {/* Nodes Layer: Circular Clean Nodes matching Image 2 */}
+          {/* Lapisan node berbentuk lingkaran */}
           {nodes.map(nodeId => {
             const pos = nodePositions[nodeId] || { x: 100, y: 100 };
             const isSelected = selectedNode === nodeId;
@@ -733,11 +733,11 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
                     : 'bg-dark-900 border-[2.5px] border-slate-600 hover:border-cyan-500 shadow-md'
                 }`}
               >
-                {/* Node Letter */}
+                {/* Label huruf node */}
                 <span className="text-xl font-black text-white">{nodeId}</span>
 
-                {/* 4 Directional Arrows (North, East, South, West) */}
-                {/* UP / NORTH */}
+                {/* Empat panah direction: utara, timur, selatan, barat */}
+                {/* Panah utara */}
                 <div
                   className="arrow-handle absolute -top-3.5 left-1/2 -translate-x-1/2 w-6 h-6 rounded-full bg-cyan-600 hover:bg-cyan-400 text-dark-950 flex items-center justify-center cursor-pointer shadow-md opacity-0 group-hover:opacity-100 transition-opacity"
                   title={`Klik: Buat node baru di Utara | Drag: Hubungkan ke Utara`}
@@ -747,7 +747,7 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
                   <ArrowUp className="w-3.5 h-3.5 stroke-[3]" />
                 </div>
 
-                {/* RIGHT / EAST */}
+                {/* Panah timur */}
                 <div
                   className="arrow-handle absolute -right-3.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-cyan-600 hover:bg-cyan-400 text-dark-950 flex items-center justify-center cursor-pointer shadow-md opacity-0 group-hover:opacity-100 transition-opacity"
                   title={`Klik: Buat node baru di Timur | Drag: Hubungkan ke Timur`}
@@ -757,7 +757,7 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
                   <ArrowRight className="w-3.5 h-3.5 stroke-[3]" />
                 </div>
 
-                {/* BOTTOM / SOUTH */}
+                {/* Panah selatan */}
                 <div
                   className="arrow-handle absolute -bottom-3.5 left-1/2 -translate-x-1/2 w-6 h-6 rounded-full bg-cyan-600 hover:bg-cyan-400 text-dark-950 flex items-center justify-center cursor-pointer shadow-md opacity-0 group-hover:opacity-100 transition-opacity"
                   title={`Klik: Buat node baru di Selatan | Drag: Hubungkan ke Selatan`}
@@ -767,7 +767,7 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
                   <ArrowDown className="w-3.5 h-3.5 stroke-[3]" />
                 </div>
 
-                {/* LEFT / WEST */}
+                {/* Panah barat */}
                 <div
                   className="arrow-handle absolute -left-3.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-cyan-600 hover:bg-cyan-400 text-dark-950 flex items-center justify-center cursor-pointer shadow-md opacity-0 group-hover:opacity-100 transition-opacity"
                   title={`Klik: Buat node baru di Barat | Drag: Hubungkan ke Barat`}
@@ -782,7 +782,7 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
         </div>
       </div>
 
-      {/* Floating Inspector Card for Selected Node */}
+      {/* Kartu detail node terpilih */}
       {selectedNode && (
         <div className="absolute bottom-6 left-6 z-30 bg-dark-900/95 backdrop-blur-md border border-dark-700 p-4 rounded-2xl shadow-2xl w-64 space-y-3">
           <div className="flex items-center justify-between border-b border-dark-800 pb-2">
@@ -790,7 +790,7 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
               <span className="w-6 h-6 rounded-full bg-cyan-500/20 text-cyan-400 font-bold text-xs flex items-center justify-center">
                 {selectedNode}
               </span>
-              <h4 className="font-bold text-sm text-white">Node {selectedNode}</h4>
+              <h4 className="font-bold text-sm text-white">node {selectedNode}</h4>
             </div>
             <button onClick={() => setSelectedNode(null)} className="text-gray-400 hover:text-white">
               <X className="w-4 h-4" />
@@ -803,7 +803,7 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
             </p>
             {selectedNode === 'A' && (
               <span className="inline-block text-[10px] font-bold text-emerald-400 bg-emerald-950 px-2 py-0.5 rounded border border-emerald-800">
-                Home Node Wajib
+                Home node wajib
               </span>
             )}
           </div>
@@ -814,19 +814,19 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
               className="w-full py-2 rounded-xl text-xs font-bold bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 border border-rose-500/30 flex items-center justify-center space-x-1.5 transition"
             >
               <Trash2 className="w-3.5 h-3.5" />
-              <span>Hapus Node {selectedNode}</span>
+              <span>Hapus node {selectedNode}</span>
             </button>
           )}
         </div>
       )}
 
-      {/* Floating Modal for Selected Edge (Edit Weight or Delete) */}
+      {/* Modal pengeditan hubungan terpilih */}
       {editingEdge && (
         <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-dark-900 border border-dark-700 w-full max-w-sm rounded-2xl p-5 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-dark-800 pb-2.5">
               <h3 className="font-bold text-white text-sm">
-                Lintasan Node {editingEdge.from} &harr; {editingEdge.to}
+                edge node {editingEdge.from} {'<->'} {editingEdge.to}
               </h3>
               <button onClick={() => setEditingEdge(null)} className="text-gray-400 hover:text-white">
                 <X className="w-4 h-4" />
@@ -836,7 +836,7 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
             <div className="space-y-3">
               <div>
                 <label className="block text-xs font-bold text-gray-300 mb-1">
-                  Panjang / Bobot Garis (1 - 63 meter):
+                  Panjang / weight Garis (1 - 63 meter):
                 </label>
                 <input
                   type="number"
@@ -849,8 +849,8 @@ export const GraphEditor: React.FC<GraphEditorProps> = () => {
               </div>
 
               <div className="text-[11px] text-gray-400 bg-dark-950 p-2.5 rounded-xl border border-dark-800 space-y-0.5">
-                <p>Arah Maju: {editingEdge.from} &rarr; {editingEdge.to} ({editingEdge.direction})</p>
-                <p>Arah Balik: {editingEdge.to} &rarr; {editingEdge.from} ({getOppositeDir(editingEdge.direction)})</p>
+                <p>arah maju: {editingEdge.from} {'->'} {editingEdge.to} ({editingEdge.direction})</p>
+                <p>arah balik: {editingEdge.to} {'->'} {editingEdge.from} ({getOppositeDir(editingEdge.direction)})</p>
               </div>
             </div>
 

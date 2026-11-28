@@ -10,10 +10,10 @@ import (
 
 const (
 	MatrixSize = 26
-	TotalBytes = MatrixSize * MatrixSize // 676 bytes
+	TotalBytes = MatrixSize * MatrixSize // 676 byte
 )
 
-// Direction constants
+// Konstanta direction.
 const (
 	DirNorth = 0 // 00
 	DirEast  = 1 // 01
@@ -66,7 +66,7 @@ func StringToDirection(s string) (int, error) {
 	case "W", "WEST", "BARAT":
 		return DirWest, nil
 	default:
-		return 0, fmt.Errorf("arah tidak valid: %s (gunakan N, E, S, atau W)", s)
+		return 0, fmt.Errorf("direction tidak valid: %s (gunakan N, E, S, atau W)", s)
 	}
 }
 
@@ -85,17 +85,17 @@ func OppositeDirection(dir int) int {
 	}
 }
 
-// EncodeByte packs weight (bits 2..7) and direction (bits 0..1)
+// EncodeByte mengemas weight (bit 2..7) dan direction (bit 0..1).
 func EncodeByte(weight, direction int) byte {
 	if weight <= 0 {
 		return 0
 	}
-	w := byte(weight & 0x3F)      // 6 bits
-	d := byte(direction & 0x03)   // 2 bits
+	w := byte(weight & 0x3F)      // 6 bit
+	d := byte(direction & 0x03)   // 2 bit
 	return (w << 2) | d
 }
 
-// DecodeByte unpacks weight (bits 2..7) and direction (bits 0..1)
+// DecodeByte mengurai weight (bit 2..7) dan direction (bit 0..1).
 func DecodeByte(b byte) (weight int, direction int) {
 	if b == 0 {
 		return 0, 0
@@ -105,7 +105,7 @@ func DecodeByte(b byte) (weight int, direction int) {
 	return weight, direction
 }
 
-// BuildMatrix converts GraphData into a 676-byte fixed matrix
+// BuildMatrix mengonversi GraphData menjadi matrix tetap 676 byte.
 func BuildMatrix(g *GraphData) ([]byte, error) {
 	matrix := make([]byte, TotalBytes)
 
@@ -129,11 +129,11 @@ func BuildMatrix(g *GraphData) ([]byte, error) {
 			return nil, err
 		}
 
-		// Forward edge
+		// edge maju.
 		fwdByte := EncodeByte(e.Weight, dir)
 		matrix[fromIdx*MatrixSize+toIdx] = fwdByte
 
-		// Reverse edge (anti-symmetric opposite direction, same weight)
+		// edge balik (direction berlawanan secara anti-simetris, weight sama).
 		revDir := OppositeDirection(dir)
 		revByte := EncodeByte(e.Weight, revDir)
 		matrix[toIdx*MatrixSize+fromIdx] = revByte
@@ -142,7 +142,7 @@ func BuildMatrix(g *GraphData) ([]byte, error) {
 	return matrix, nil
 }
 
-// ValidateGraph performs all checks from docs/02-graph.md and docs/06-protocol.md
+// ValidateGraph memeriksa label node, edge, direction, weight, serta keterhubungan graph dari node A.
 func ValidateGraph(g *GraphData) error {
 	if len(g.Nodes) == 0 {
 		return errors.New("nodes tidak boleh kosong")
@@ -171,16 +171,16 @@ func ValidateGraph(g *GraphData) error {
 	}
 
 	if !hasA {
-		return errors.New("node 'A' wajib ada sebagai Home Node")
+		return errors.New("node 'A' wajib ada sebagai Home node")
 	}
 
-	// Single node A with no edges is valid
+	// graph hanya berisi node A tanpa edge dinyatakan valid.
 	if len(g.Nodes) == 1 && g.Nodes[0] == "A" && len(g.Edges) == 0 {
 		return nil
 	}
 
-	// Validate edges
-	// Check self-loop, duplicate pairs, weight 1..63, valid directions, max 1 edge per direction per node
+	// Memeriksa edge.
+	// Memeriksa self-loop, pasangan duplikat, weight 1..63, direction yang valid, dan maksimal satu edge per direction pada setiap node.
 	pairMap := make(map[string]bool)
 	nodeDirs := make(map[string]map[int]bool)
 	for _, n := range g.Nodes {
@@ -200,7 +200,7 @@ func ValidateGraph(g *GraphData) error {
 			return fmt.Errorf("self-loop tidak diizinkan pada node '%s'", e.From)
 		}
 
-		// Canonical pair key to check duplicates
+		// Kunci pasangan kanonik untuk mendeteksi duplikat.
 		n1, n2 := e.From, e.To
 		if n1 > n2 {
 			n1, n2 = n2, n1
@@ -220,16 +220,16 @@ func ValidateGraph(g *GraphData) error {
 			return err
 		}
 
-		// Check max 1 edge per direction for From
+		// Memeriksa maksimal satu edge per direction pada node asal.
 		if nodeDirs[e.From][dir] {
-			return fmt.Errorf("node '%s' sudah memiliki edge di arah %s", e.From, DirectionToString(dir))
+			return fmt.Errorf("node '%s' sudah memiliki edge di direction %s", e.From, DirectionToString(dir))
 		}
 		nodeDirs[e.From][dir] = true
 
-		// Check max 1 edge per direction for To (reverse direction)
+		// Memeriksa maksimal satu edge per direction pada node tujuan (direction balik).
 		revDir := OppositeDirection(dir)
 		if nodeDirs[e.To][revDir] {
-			return fmt.Errorf("node '%s' sudah memiliki edge di arah %s (dari koneksi ke '%s')", e.To, DirectionToString(revDir), e.From)
+			return fmt.Errorf("node '%s' sudah memiliki edge di direction %s (dari koneksi ke '%s')", e.To, DirectionToString(revDir), e.From)
 		}
 		nodeDirs[e.To][revDir] = true
 
@@ -237,7 +237,7 @@ func ValidateGraph(g *GraphData) error {
 		adj[e.To] = append(adj[e.To], e.From)
 	}
 
-	// Verify connectivity from Node "A" using BFS
+	// Memverifikasi keterhubungan semua node dari node "A" dengan BFS.
 	visited := make(map[string]bool)
 	queue := []string{"A"}
 	visited["A"] = true
@@ -256,14 +256,14 @@ func ValidateGraph(g *GraphData) error {
 
 	for _, n := range g.Nodes {
 		if !visited[n] {
-			return fmt.Errorf("graf tidak connected: node '%s' tidak dapat dicapai dari Home 'A'", n)
+			return fmt.Errorf("Graf tidak terhubung: node '%s' tidak dapat dicapai dari Home 'A'", n)
 		}
 	}
 
 	return nil
 }
 
-// Normalize sorts nodes alphabetically
+// Normalize mengurutkan node secara alfabetis.
 func Normalize(g *GraphData) {
 	sort.Strings(g.Nodes)
 }
@@ -285,9 +285,9 @@ func JSONToGraph(data string) (*GraphData, error) {
 	return &g, nil
 }
 
-// FindShortestPath calculates the optimal route from startNode to endNode.
-// It prioritizes the most direct path (minimum hops / intersection turns)
-// followed by minimum cumulative edge weight.
+// FindShortestPath menentukan path optimal dari startNode ke endNode.
+// path dengan jumlah hop paling sedikit lebih diutamakan,
+// kemudian path dengan total bobot edge terkecil.
 func FindShortestPath(g *GraphData, startNode, endNode string) []string {
 	if startNode == "" || endNode == "" {
 		return nil

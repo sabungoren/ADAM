@@ -46,7 +46,7 @@ func NewServer(
 func (s *Server) SetupRoutes() http.Handler {
 	mux := http.NewServeMux()
 
-	// Public Endpoints
+	// Endpoint publik.
 	mux.HandleFunc("GET /healthz", s.adminHandler.Healthz)
 	mux.HandleFunc("GET /graph.bin", s.graphHandler.GetGraphBin)
 	mux.HandleFunc("GET /api/graph", s.graphHandler.GetGraphJSON)
@@ -63,17 +63,17 @@ func (s *Server) SetupRoutes() http.Handler {
 	mux.HandleFunc("POST /api/call", s.callHandler.CallNode)
 	mux.HandleFunc("DELETE /api/request/{id}", s.callHandler.CancelRequest)
 
-	// SSE Stream
+	// Aliran SSE.
 	mux.HandleFunc("GET /events", func(w http.ResponseWriter, r *http.Request) {
 		s.hub.ServeHTTP(w, r, s.getSSESnapshot)
 	})
 
-	// Auth Endpoints
+	// Endpoint autentikasi.
 	mux.HandleFunc("POST /api/auth/login", s.authHandler.Login)
 	mux.HandleFunc("POST /api/auth/logout", s.authHandler.Logout)
 	mux.HandleFunc("GET /api/auth/me", s.authHandler.Me)
 
-	// Admin Endpoints (Require Authentication)
+	// Endpoint admin (memerlukan autentikasi).
 	mux.HandleFunc("POST /save", s.authHandler.RequireAdmin(s.graphHandler.SaveGraph))
 	mux.HandleFunc("GET /api/admin/graph/versions", s.authHandler.RequireAdmin(s.graphHandler.GetVersions))
 	mux.HandleFunc("POST /api/admin/graph/rollback", s.authHandler.RequireAdmin(s.graphHandler.RollbackGraph))
@@ -90,7 +90,7 @@ func (s *Server) SetupRoutes() http.Handler {
 		})
 	}))
 
-	// CORS & Logging Middleware
+	// Middleware CORS dan pencatatan log.
 	return s.corsMiddleware(mux)
 }
 
@@ -103,7 +103,7 @@ func (s *Server) getSSESnapshot() interface{} {
 	bat := state.Battery
 	tr := state.Trash
 	online := state.Online
-	botVer := state.GraphVersion
+	robotGraphVersion := state.GraphVersion
 	state.RUnlock()
 
 	activeGraph, _, _ := s.database.GetActiveGraph()
@@ -119,7 +119,7 @@ func (s *Server) getSSESnapshot() interface{} {
 
 	fresh := s.mqttClient.IsFresh()
 	maint := s.database.GetMaintenance()
-	ready := online && fresh && st == "IDLE" && !maint && tr < 95 && uint32(gVer) == botVer && gVer > 0
+	ready := online && fresh && st == "IDLE" && !maint && tr < 95 && uint32(gVer) == robotGraphVersion && gVer > 0
 
 	return map[string]interface{}{
 		"pos": map[string]string{
@@ -135,7 +135,7 @@ func (s *Server) getSSESnapshot() interface{} {
 		"auto_simulate": s.queueEng.IsAutoSimulate(),
 		"graph": map[string]interface{}{
 			"gateway_version": gVer,
-			"robot_version":   botVer,
+			"robot_version":   robotGraphVersion,
 			"ready":           ready,
 		},
 		"queue": queueList,

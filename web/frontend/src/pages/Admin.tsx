@@ -35,11 +35,11 @@ export const Admin: React.FC<AdminProps> = () => {
   const { telemetry, graph } = useTelemetry();
   const { isAdmin, adminEmail: authEmail, login, logout } = useAuth();
 
-  const [adminEmail, setAdminEmail] = useState('smartadam@smartadam.my.id');
-  const [adminPassword, setAdminPassword] = useState('smartadam');
+  const [adminEmail, setAdminEmail] = useState('');
+  const [adminPassword, setAdminPassword] = useState('');
   const [loginError, setLoginError] = useState<string | null>(null);
 
-  // Admin Data states
+  // State data administrator
   const [versions, setVersions] = useState<VersionMeta[]>([]);
   const [logs, setLogs] = useState<LogItem[]>([]);
   const [activeTab, setActiveTab] = useState<'controls' | 'versions' | 'logs' | 'simulator'>('controls');
@@ -48,11 +48,11 @@ export const Admin: React.FC<AdminProps> = () => {
   const [actionMessage, setActionMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [isResetting, setIsResetting] = useState(false);
 
-  // Info Modal Popup Center State
+  // State modal informasi
   const [showInfoModal, setShowInfoModal] = useState(false);
   const [infoModalContent, setInfoModalContent] = useState<{ title: string; desc: string } | null>(null);
 
-  // Custom Themed Confirmation Modal State
+  // State modal konfirmasi
   const [confirmModal, setConfirmModal] = useState<{
     title: string;
     message: string;
@@ -110,7 +110,7 @@ export const Admin: React.FC<AdminProps> = () => {
     } catch {}
   };
 
-  // Toggle Maintenance
+  // Mengaktifkan atau menonaktifkan mode pemeliharaan
   const handleToggleMaintenance = async () => {
     try {
       const nextState = !telemetry.maintenance;
@@ -130,11 +130,11 @@ export const Admin: React.FC<AdminProps> = () => {
     }
   };
 
-  // Admin Reset Robot
+  // Mengirim perintah reset ke armada
   const handleAdminReset = () => {
     setConfirmModal({
       title: 'Kirim Admin Reset ke Armada?',
-      message: 'Perintah ini akan memaksa armada kembali ke posisi Home A (Utara), mengosongkan pembacaan kapasitas sampah, menyinkronkan versi graf, dan memulihkan status robot dari status ERROR ke IDLE.',
+      message: 'Perintah ini akan memaksa armada kembali ke posisi Home A (Utara), mengosongkan pembacaan kapasitas sampah, menyinkronkan versi graph, dan memulihkan status robot dari status ERROR ke IDLE.',
       confirmText: 'Ya, Kirim Reset',
       variant: 'warning',
       onConfirm: async () => {
@@ -164,12 +164,12 @@ export const Admin: React.FC<AdminProps> = () => {
     });
   };
 
-  // Clear Queued Requests
+  // Mengosongkan queue request
   const handleClearQueue = () => {
     setConfirmModal({
-      title: 'Kosongkan Semua Antrean?',
-      message: 'Apakah Anda yakin ingin membatalkan semua permintaan di antrean? Permintaan yang sedang aktif dilayani tidak akan dibatalkan.',
-      confirmText: 'Ya, Kosongkan Antrean',
+      title: 'Kosongkan Semua queue?',
+      message: 'Apakah Anda yakin ingin membatalkan semua request di queue? request yang sedang aktif dilayani tidak akan dibatalkan.',
+      confirmText: 'Ya, Kosongkan queue',
       variant: 'danger',
       onConfirm: async () => {
         setConfirmModal(null);
@@ -179,7 +179,7 @@ export const Admin: React.FC<AdminProps> = () => {
           if (res.ok) {
             setActionMessage({
               type: 'success',
-              text: `Antrean berhasil dikosongkan (${data.cancelled} request dibatalkan)`,
+              text: `queue berhasil dikosongkan (${data.cancelled} request dibatalkan)`,
             });
           }
         } catch (err: any) {
@@ -189,11 +189,11 @@ export const Admin: React.FC<AdminProps> = () => {
     });
   };
 
-  // Rollback Graph
+  // Memulihkan versi graph sebelumnya
   const handleRollback = (version: number) => {
     setConfirmModal({
-      title: `Rollback Graf ke Versi v${version}?`,
-      message: `Konfigurasi graf lintasan akan dipulihkan ke versi v${version}. Versi graf baru akan dibuat dan robot armada wajib di-reset/reboot.`,
+      title: `Rollback graph ke versi v${version}?`,
+      message: `Konfigurasi lintasan graph akan dipulihkan ke versi v${version}. Versi graf baru akan dibuat dan robot armada wajib di-reset/reboot.`,
       confirmText: `Ya, Rollback ke v${version}`,
       variant: 'warning',
       onConfirm: async () => {
@@ -208,13 +208,13 @@ export const Admin: React.FC<AdminProps> = () => {
           if (res.ok) {
             setActionMessage({
               type: 'success',
-              text: `Rollback berhasil! Dibuat versi baru v${data.version}. Silakan reboot/reset robot.`,
+              text: `Rollback selesai. Versi baru v${data.version} dibuat. Silakan reboot/reset robot.`,
             });
             loadVersions();
           } else {
             setActionMessage({
               type: 'error',
-              text: data.error || data.message || 'Gagal rollback graf',
+              text: data.error || data.message || 'Gagal rollback graph',
             });
           }
         } catch (err: any) {
@@ -224,7 +224,7 @@ export const Admin: React.FC<AdminProps> = () => {
     });
   };
 
-  // Simulator Triggers: sinkron langsung dengan telemetry.auto_simulate
+  // Mode simulasi mengikuti nilai telemetry.auto_simulate
   const autoSimulate = Boolean(telemetry.auto_simulate);
 
   const handleSimulateUpdate = async (params: any) => {
@@ -242,7 +242,7 @@ export const Admin: React.FC<AdminProps> = () => {
             type: 'success',
             text: nextVal
               ? 'Mode Auto-Simulate DIAKTIFKAN: Panggilan dari Beranda akan disimulasikan otomatis bertahap.'
-              : 'Mode Auto-Simulate DINONAKTIFKAN: Panggilan antrean akan menunggu armada fisik terhubung.',
+              : 'Mode Auto-Simulate DINONAKTIFKAN: Panggilan queue akan menunggu armada fisik terhubung.',
           });
         } else {
           setActionMessage({ type: 'success', text: 'Simulasi telemetri armada berhasil disinkronkan ke server.' });
@@ -260,8 +260,8 @@ export const Admin: React.FC<AdminProps> = () => {
           <div className="w-14 h-14 rounded-2xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center mx-auto text-cyan-400">
             <Lock className="w-7 h-7" />
           </div>
-          <h1 className="text-2xl font-black text-white">Login Admin Project A.D.A.M</h1>
-          <p className="text-xs text-gray-400">Autentikasi sesi khusus administrator sistem.</p>
+          <h1 className="text-2xl font-black text-white">Login Admin ADAM</h1>
+          <p className="text-xs text-gray-400">Autentikasi session khusus administrator sistem.</p>
         </div>
 
         <form onSubmit={handleLogin} className="bg-dark-900 border border-dark-700 p-6 rounded-2xl shadow-2xl space-y-4">
@@ -307,7 +307,7 @@ export const Admin: React.FC<AdminProps> = () => {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6 font-sans">
-      {/* Admin Top Header */}
+      {/* Header panel administrator */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-dark-900 border border-dark-700 p-4 rounded-2xl shadow-xl">
         <div className="space-y-1">
           <h1 className="text-xl font-black text-white">Administrator Dashboard</h1>
@@ -325,7 +325,7 @@ export const Admin: React.FC<AdminProps> = () => {
         </div>
       </div>
 
-      {/* Action Notification */}
+      {/* Notifikasi hasil aksi */}
       {actionMessage && (
         <div
           className={`p-3.5 rounded-xl border text-xs font-semibold flex items-center justify-between ${
@@ -343,12 +343,12 @@ export const Admin: React.FC<AdminProps> = () => {
             <span>{actionMessage.text}</span>
           </div>
           <button onClick={() => setActionMessage(null)} className="text-gray-400 hover:text-white">
-            &times;
+            x
           </button>
         </div>
       )}
 
-      {/* Tab Selector: Mobile Button Filter Modal vs Desktop Tabs */}
+      {/* Pemilih tab: tombol modal pada mobile dan tab pada desktop */}
       <div className="md:hidden">
         <button
           type="button"
@@ -360,16 +360,16 @@ export const Admin: React.FC<AdminProps> = () => {
             <span className="text-xs text-gray-400">Pilih Menu:</span>
             <span className="text-xs font-extrabold text-cyan-300">
               {activeTab === 'controls' && 'Kendali Sistem'}
-              {activeTab === 'versions' && `Riwayat Versi Graf (${versions.length})`}
+              {activeTab === 'versions' && `Riwayat versi graph (${versions.length})`}
               {activeTab === 'logs' && 'Audit Log Sistem'}
-              {activeTab === 'simulator' && 'Simulator Robot'}
+              {activeTab === 'simulator' && 'Simulator robot'}
             </span>
           </div>
           <ChevronDown className="w-4 h-4 text-gray-400" />
         </button>
       </div>
 
-      {/* Centered Modal Popup for Mobile Tabs */}
+      {/* Modal pemilih tab pada mobile */}
       {showTabModal && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-dark-900 border border-dark-700 rounded-2xl w-full max-w-sm p-5 shadow-2xl space-y-4">
@@ -419,7 +419,7 @@ export const Admin: React.FC<AdminProps> = () => {
               >
                 <div className="flex items-center space-x-2.5">
                   <History className="w-4 h-4" />
-                  <span>Riwayat Versi Graf ({versions.length})</span>
+                  <span>Riwayat versi graph ({versions.length})</span>
                 </div>
                 {activeTab === 'versions' && <Check className="w-4 h-4" />}
               </button>
@@ -456,7 +456,7 @@ export const Admin: React.FC<AdminProps> = () => {
               >
                 <div className="flex items-center space-x-2.5">
                   <Sliders className="w-4 h-4" />
-                  <span>Simulator Robot</span>
+                  <span>Simulator robot</span>
                 </div>
                 {activeTab === 'simulator' && <Check className="w-4 h-4" />}
               </button>
@@ -465,7 +465,7 @@ export const Admin: React.FC<AdminProps> = () => {
         </div>
       )}
 
-      {/* Desktop Horizontal Tabs */}
+      {/* Tab horizontal pada desktop */}
       <div className="hidden md:flex space-x-2 border-b border-dark-800 pb-2">
         <button
           onClick={() => setActiveTab('controls')}
@@ -491,7 +491,7 @@ export const Admin: React.FC<AdminProps> = () => {
           }`}
         >
           <History className="w-4 h-4" />
-          <span>Riwayat Versi Graf ({versions.length})</span>
+          <span>Riwayat versi graph ({versions.length})</span>
         </button>
 
         <button
@@ -518,14 +518,14 @@ export const Admin: React.FC<AdminProps> = () => {
           }`}
         >
           <Sliders className="w-4 h-4" />
-          <span>Simulator Robot</span>
+          <span>Simulator robot</span>
         </button>
       </div>
 
-      {/* TAB 1: CONTROLS */}
+      {/* Tab kendali sistem */}
       {activeTab === 'controls' && (
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {/* Card Maintenance */}
+          {/* Kartu mode pemeliharaan */}
           <div className="bg-dark-900 border border-dark-700 p-5 rounded-2xl shadow-xl space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center space-x-2 text-amber-400 font-bold text-sm">
@@ -537,7 +537,7 @@ export const Admin: React.FC<AdminProps> = () => {
               </span>
             </div>
             <p className="text-xs text-gray-400">
-              Menghentikan panggilan baru dan dispatch antrean. Wajib diaktifkan sebelum menyimpan graf baru.
+              Menghentikan panggilan baru dan dispatch queue. Wajib diaktifkan sebelum menyimpan graf baru.
             </p>
             <div className="pt-2">
               <button
@@ -553,19 +553,19 @@ export const Admin: React.FC<AdminProps> = () => {
             </div>
           </div>
 
-          {/* Card Admin Reset */}
+          {/* Kartu reset armada */}
           <div className="bg-dark-900 border border-dark-700 p-5 rounded-2xl shadow-xl space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center space-x-2 text-cyan-400 font-bold text-sm">
                 <RotateCcw className="w-5 h-5" />
-                <h3>Admin Reset Robot</h3>
+                <h3>Reset robot admin</h3>
               </div>
               <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">
-                Node {telemetry.pos.current} ({telemetry.status})
+                node {telemetry.pos.current} ({telemetry.status})
               </span>
             </div>
             <p className="text-xs text-gray-400">
-              Memaksa armada kembali ke Home A (Utara), mengosongkan sampah, menyinkronkan graf, dan memulihkan status ke IDLE.
+              Memaksa armada kembali ke Home A (Utara), mengosongkan trash, menyinkronkan graph, dan memulihkan status ke IDLE.
             </p>
             <div className="pt-2">
               <button
@@ -577,17 +577,17 @@ export const Admin: React.FC<AdminProps> = () => {
                     : 'bg-cyan-500 text-dark-950 hover:bg-cyan-400 shadow-md shadow-cyan-500/20'
                 }`}
               >
-                {isResetting ? 'Mengeksekusi Reset...' : 'Kirim Admin Reset ke Robot'}
+                {isResetting ? 'Mengeksekusi reset...' : 'Kirim reset admin ke robot'}
               </button>
             </div>
           </div>
 
-          {/* Card Clear Queue */}
+          {/* Kartu pengosongan queue */}
           <div className="bg-dark-900 border border-dark-700 p-5 rounded-2xl shadow-xl space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center space-x-2 text-rose-400 font-bold text-sm">
                 <Trash2 className="w-5 h-5" />
-                <h3>Kosongkan Antrean</h3>
+                <h3>Kosongkan queue</h3>
               </div>
               <span className="px-2 py-0.5 rounded text-[10px] font-mono font-bold bg-dark-950 text-gray-300 border border-dark-800">
                 {telemetry.queue.length} Menunggu
@@ -606,24 +606,24 @@ export const Admin: React.FC<AdminProps> = () => {
                     : 'bg-rose-500/20 text-rose-300 hover:bg-rose-500/30 border-rose-500/40'
                 }`}
               >
-                Kosongkan Semua Antrean
+                Kosongkan Semua queue
               </button>
             </div>
           </div>
         </div>
       )}
 
-      {/* TAB 2: GRAPH VERSIONS & ROLLBACK */}
+      {/* Tab riwayat versi graph dan pemulihan */}
       {activeTab === 'versions' && (
         <div className="bg-dark-900 border border-dark-700 rounded-2xl p-5 shadow-xl space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
-            <h3 className="font-bold text-white text-sm">Riwayat Snapshot & Versi Graf</h3>
+            <h3 className="font-bold text-white text-sm">Riwayat Snapshot & versi graph</h3>
             <span className="text-xs text-gray-400 font-mono">
-              Gateway: v{telemetry.graph.gateway_version} | Robot: v{telemetry.graph.robot_version}
+              gateway: v{telemetry.graph.gateway_version} | robot: v{telemetry.graph.robot_version}
             </span>
           </div>
 
-          {/* Mobile View: Vertical Stacked Cards (1 Baris 1 Komponen, Tanpa Scrollbar Horizontal) */}
+          {/* Tampilan mobile: kartu bertumpuk, satu kartu per baris */}
           <div className="md:hidden space-y-3">
             {versions.map(v => {
               const isCurrent = v.version === telemetry.graph.gateway_version;
@@ -635,7 +635,7 @@ export const Admin: React.FC<AdminProps> = () => {
                   }`}
                 >
                   <div className="text-xs font-mono font-bold text-white flex items-center justify-between">
-                    <span>Versi: <strong className="text-cyan-400">v{v.version}</strong></span>
+                    <span>version: <strong className="text-cyan-400">v{v.version}</strong></span>
                     {isCurrent && (
                       <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
                         Aktif
@@ -643,10 +643,10 @@ export const Admin: React.FC<AdminProps> = () => {
                     )}
                   </div>
                   <div className="text-xs text-gray-300">
-                    Jumlah Node: <strong className="text-white font-mono">{v.node_count}</strong> Titik
+                    Jumlah node: <strong className="text-white font-mono">{v.node_count}</strong> Titik
                   </div>
                   <div className="text-xs text-gray-300">
-                    Jumlah Hubungan Fisik: <strong className="text-white font-mono">{v.edge_count}</strong> Lintasan
+                    Jumlah Hubungan Fisik: <strong className="text-white font-mono">{v.edge_count}</strong> Path
                   </div>
                   <div className="text-xs text-gray-400">
                     Waktu Pembuatan: <span className="font-mono">{new Date(v.created_at).toLocaleString('id-ID')}</span>
@@ -657,7 +657,7 @@ export const Admin: React.FC<AdminProps> = () => {
                         onClick={() => handleRollback(v.version)}
                         className="w-full py-2.5 rounded-lg text-xs font-bold bg-dark-800 text-cyan-400 hover:bg-cyan-500 hover:text-dark-950 border border-dark-700 transition"
                       >
-                        Rollback ke Versi Ini
+                        Rollback ke versi ini
                       </button>
                     </div>
                   )}
@@ -666,14 +666,14 @@ export const Admin: React.FC<AdminProps> = () => {
             })}
           </div>
 
-          {/* Desktop View: Table */}
+          {/* Tampilan desktop: tabel */}
           <div className="hidden md:block overflow-x-auto">
             <table className="w-full text-xs text-left">
               <thead className="bg-dark-950 text-gray-400 border-b border-dark-800">
                 <tr>
                   <th className="py-2.5 px-3">Versi</th>
-                  <th className="py-2.5 px-3">Jumlah Node</th>
-                  <th className="py-2.5 px-3">Jumlah Edge</th>
+                  <th className="py-2.5 px-3">Jumlah node</th>
+                  <th className="py-2.5 px-3">Jumlah edge</th>
                   <th className="py-2.5 px-3">Waktu Pembuatan</th>
                   <th className="py-2.5 px-3 text-right">Aksi</th>
                 </tr>
@@ -686,7 +686,7 @@ export const Admin: React.FC<AdminProps> = () => {
                       <td className="py-3 px-3 font-bold font-mono">
                         v{v.version} {isCurrent && <span className="text-cyan-400 ml-1.5">(Aktif)</span>}
                       </td>
-                      <td className="py-3 px-3">{v.node_count} Node</td>
+                      <td className="py-3 px-3">{v.node_count} node</td>
                       <td className="py-3 px-3">{v.edge_count} Hubungan Fisik</td>
                       <td className="py-3 px-3 text-gray-400">{new Date(v.created_at).toLocaleString('id-ID')}</td>
                       <td className="py-3 px-3 text-right">
@@ -708,7 +708,7 @@ export const Admin: React.FC<AdminProps> = () => {
         </div>
       )}
 
-      {/* TAB 3: AUDIT LOGS */}
+      {/* Tab log audit */}
       {activeTab === 'logs' && (
         <div className="bg-dark-900 border border-dark-700 rounded-2xl p-5 shadow-xl space-y-4">
           <div className="flex items-center justify-between">
@@ -722,15 +722,15 @@ export const Admin: React.FC<AdminProps> = () => {
             </button>
           </div>
 
-          {/* Rata Vertikal: 1 Baris Tidak Boleh Lebih dari 1 Komponen */}
+          {/* Tata letak satu komponen per baris */}
           <div className="max-h-[500px] overflow-y-auto divide-y divide-dark-800 text-xs font-mono">
             {logs.map(log => (
               <div key={log.id} className="py-3 px-1 space-y-1.5">
-                {/* Baris 1: Waktu Kejadian */}
+                {/* Waktu kejadian */}
                 <div className="text-[11px] text-gray-500 break-words">
                   Waktu: {new Date(log.ts).toLocaleString('id-ID')}
                 </div>
-                {/* Baris 2: Kategori / Event Badge */}
+                {/* Kategori kejadian */}
                 <div>
                   <span
                     className={`inline-block font-bold px-2 py-0.5 rounded text-[10px] uppercase border ${
@@ -744,7 +744,7 @@ export const Admin: React.FC<AdminProps> = () => {
                     Event: {log.event}
                   </span>
                 </div>
-                {/* Baris 3: Pesan Kejadian */}
+                {/* Pesan kejadian */}
                 <div className="text-gray-200 text-xs leading-relaxed break-words">
                   Pesan: {log.message}
                 </div>
@@ -754,20 +754,20 @@ export const Admin: React.FC<AdminProps> = () => {
         </div>
       )}
 
-      {/* TAB 4: FLEET SIMULATOR PANEL */}
+      {/* Tab simulator armada */}
       {activeTab === 'simulator' && (
         <div className="space-y-5">
-          {/* Header Title with Small Circular Info Button */}
+          {/* Judul dengan tombol informasi */}
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 bg-dark-900 border border-dark-800 p-4 rounded-2xl">
             <div className="flex items-center space-x-2.5">
               <h3 className="font-bold text-white text-base">
-                Fleet Simulation Sandbox (Pengujian Tanpa Robot Fisik)
+                Sandbox simulasi fleet (pengujian tanpa robot fisik)
               </h3>
               <button
                 type="button"
                 onClick={() => openInfoModal(
                   'Fleet Simulation Sandbox',
-                  'Alat ini memungkinkan penguji memverifikasi fungsionalitas web, antrean FIFO, pergerakan armada, dan perubahan daya baterai secara real-time tanpa membutuhkan perangkat robot fisik menyala. Seluruh perubahan disiarkan secara instan melalui SSE ke seluruh klien.'
+                  'Alat ini memungkinkan penguji memverifikasi fungsionalitas web, queue FIFO, pergerakan armada, dan perubahan daya baterai secara real-time tanpa membutuhkan perangkat robot fisik menyala. Seluruh perubahan disiarkan secara instan melalui SSE ke seluruh klien.'
                 )}
                 className="w-6 h-6 rounded-full bg-cyan-500/20 text-cyan-400 border border-cyan-500/40 flex items-center justify-center text-xs font-black hover:bg-cyan-500/30 transition flex-shrink-0"
                 title="Lihat Informasi Selengkapnya"
@@ -780,7 +780,7 @@ export const Admin: React.FC<AdminProps> = () => {
             </span>
           </div>
 
-          {/* Live Telemetry Status Summary (Plus Jakarta Sans) */}
+          {/* Ringkasan status telemetri langsung */}
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 bg-dark-900 border border-dark-800 p-4 rounded-xl text-xs font-sans">
             <div className="space-y-0.5">
               <span className="text-[10px] text-gray-500 uppercase font-bold tracking-wider block">Koneksi</span>
@@ -794,16 +794,16 @@ export const Admin: React.FC<AdminProps> = () => {
             </div>
             <div className="space-y-0.5">
               <span className="text-[10px] text-gray-500 uppercase font-bold tracking-wider block">Posisi / Target</span>
-              <span className="font-extrabold text-sm text-cyan-400 block">Node {telemetry.pos.current} {telemetry.pos.next ? `-> ${telemetry.pos.next}` : ''}</span>
+              <span className="font-extrabold text-sm text-cyan-400 block">node {telemetry.pos.current} {telemetry.pos.next ? `-> ${telemetry.pos.next}` : ''}</span>
             </div>
             <div className="space-y-0.5">
-              <span className="text-[10px] text-gray-500 uppercase font-bold tracking-wider block">Daya Baterai</span>
+              <span className="text-[10px] text-gray-500 uppercase font-bold tracking-wider block">Daya baterai</span>
               <span className={`font-extrabold text-sm block ${telemetry.battery <= 20 ? 'text-rose-400' : telemetry.battery <= 50 ? 'text-amber-400' : 'text-emerald-400'}`}>
                 {telemetry.battery}%
               </span>
             </div>
             <div className="space-y-0.5">
-              <span className="text-[10px] text-gray-500 uppercase font-bold tracking-wider block">Wadah Sampah</span>
+              <span className="text-[10px] text-gray-500 uppercase font-bold tracking-wider block">tempat sampah</span>
               <span className={`font-extrabold text-sm block ${telemetry.trash >= 95 ? 'text-rose-400' : 'text-gray-200'}`}>
                 {telemetry.trash}%
               </span>
@@ -811,17 +811,17 @@ export const Admin: React.FC<AdminProps> = () => {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {/* 1. Mode Auto-Simulate Antrean */}
+            {/* Mode simulasi queue otomatis */}
             <div className="bg-dark-900 border border-dark-800 p-4 rounded-xl space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-gray-200 block">
-                  Mode Simulasi Antrean Otomatis
+                  Mode Simulasi queue Otomatis
                 </span>
                 <button
                   type="button"
                   onClick={() => openInfoModal(
-                    'Mode Simulasi Antrean Otomatis',
-                    'Saat aktif, panggilan node dari Beranda akan dieksekusi otomatis secara bertahap (MOVING -> DWELL -> IDLE), mengonsumsi baterai 1%, dan menambah isi volume sampah 3%.'
+                    'Mode Simulasi queue Otomatis',
+                    'Saat aktif, panggilan node dari Beranda akan dieksekusi otomatis secara bertahap (MOVING -> DWELL -> IDLE), mengonsumsi baterai 1% dan menambah isi tempat sampah 3%.'
                   )}
                   className="w-5 h-5 rounded-full bg-cyan-500/20 text-cyan-400 border border-cyan-500/40 flex items-center justify-center text-xs font-black hover:bg-cyan-500/30 transition flex-shrink-0"
                   title="Lihat Penjelasan Fitur"
@@ -829,13 +829,13 @@ export const Admin: React.FC<AdminProps> = () => {
                   !
                 </button>
               </div>
-              {/* Status NONAKTIF atau AKTIF di baris berikutnya */}
+              {/* Status ditampilkan pada baris tersendiri */}
               <div>
                 <span className={`inline-block text-[10px] font-bold px-2.5 py-0.5 rounded border ${autoSimulate ? 'bg-cyan-500/20 text-cyan-300 border-cyan-500/40' : 'bg-dark-950 text-gray-500 border-dark-800'}`}>
                   Status: {autoSimulate ? 'AKTIF' : 'NONAKTIF'}
                 </span>
               </div>
-              {/* 1 Baris 1 Button */}
+              {/* Tombol ditampilkan satu per baris */}
               <div className="pt-1">
                 <button
                   onClick={() => handleSimulateUpdate({ auto_simulate: !autoSimulate })}
@@ -850,7 +850,7 @@ export const Admin: React.FC<AdminProps> = () => {
               </div>
             </div>
 
-            {/* 2. Koneksi & Liveness Robot */}
+            {/* Simulasi status koneksi robot */}
             <div className="bg-dark-900 border border-dark-800 p-4 rounded-xl space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-gray-200">
@@ -868,7 +868,7 @@ export const Admin: React.FC<AdminProps> = () => {
                   !
                 </button>
               </div>
-              {/* 1 Baris 1 Button */}
+              {/* Tombol ditampilkan satu per baris */}
               <div className="flex flex-col space-y-2 pt-1">
                 <button
                   onClick={() => handleSimulateUpdate({ online: true })}
@@ -885,12 +885,12 @@ export const Admin: React.FC<AdminProps> = () => {
               </div>
             </div>
 
-            {/* 3. Status Operasional */}
+            {/* Simulasi status operasional robot */}
             <div className="bg-dark-900 border border-dark-800 p-4 rounded-xl space-y-3">
               <span className="block text-xs font-bold text-gray-200">
-                Simulasikan Status Robot:
+                Simulasikan status robot:
               </span>
-              {/* 1 Baris 1 Button */}
+              {/* Tombol ditampilkan satu per baris */}
               <div className="flex flex-col space-y-2">
                 <button
                   onClick={() => handleSimulateUpdate({ status: 'IDLE' })}
@@ -935,15 +935,15 @@ export const Admin: React.FC<AdminProps> = () => {
               </div>
             </div>
 
-            {/* 4. Posisi Node Saat Ini */}
+            {/* Pemindahan posisi node armada */}
             <div className="bg-dark-900 border border-dark-800 p-4 rounded-xl space-y-3">
               <span className="block text-xs font-bold text-gray-200">
-                Pindahkan Lokasi Node Armada:
+                Pindahkan lokasi node armada:
               </span>
               <p className="text-[11px] text-gray-400">
-                Klik node di bawah untuk merelokasikan armada ke titik lintasan secara instan:
+                Klik node di bawah untuk merelokasikan armada ke node yang dipilih secara instan:
               </p>
-              {/* Hilangkan scrollbar, gunakan flex-wrap agar pindah ke baris berikutnya */}
+              {/* Tombol berpindah ke baris berikutnya dengan flex-wrap */}
               <div className="flex flex-wrap gap-2">
                 {(graph?.nodes || ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'M', 'N', 'O', 'P', 'Q', 'R', 'S']).map(n => (
                   <button
@@ -961,19 +961,19 @@ export const Admin: React.FC<AdminProps> = () => {
               </div>
             </div>
 
-            {/* 5. Baterai Dinamis (Live Slider & Presets) */}
+            {/* Pengatur battery dengan geseran dan preset */}
             <div className="bg-dark-900 border border-dark-800 p-4 rounded-xl space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-gray-200 flex items-center space-x-1.5">
                   <Battery className="w-4 h-4 text-emerald-400" />
-                  <span>Daya Baterai Armada:</span>
+                  <span>Daya baterai armada:</span>
                 </span>
                 <span className={`text-xs font-sans font-bold ${telemetry.battery <= 20 ? 'text-rose-400' : telemetry.battery <= 50 ? 'text-amber-400' : 'text-emerald-400'}`}>
                   {telemetry.battery}%
                 </span>
               </div>
 
-              {/* Slider */}
+              {/* Geseran nilai battery */}
               <input
                 type="range"
                 min="0"
@@ -983,54 +983,54 @@ export const Admin: React.FC<AdminProps> = () => {
                 className="w-full accent-cyan-400 bg-dark-800 h-2 rounded-lg cursor-pointer"
               />
 
-              {/* 1 Baris 1 Button Presets */}
+              {/* Tombol preset satu per baris */}
               <div className="flex flex-col space-y-2 pt-1">
                 <button
                   onClick={() => handleSimulateUpdate({ battery: 100 })}
                   className="w-full py-2 rounded-lg text-xs font-bold bg-dark-950 text-emerald-400 border border-dark-700 hover:bg-emerald-500/10 transition"
                 >
-                  Set Baterai 100% (Penuh)
+                  Set battery 100% (Penuh)
                 </button>
                 <button
                   onClick={() => handleSimulateUpdate({ battery: 75 })}
                   className="w-full py-2 rounded-lg text-xs font-bold bg-dark-950 text-emerald-300 border border-dark-700 hover:bg-dark-800 transition"
                 >
-                  Set Baterai 75%
+                  Set battery 75%
                 </button>
                 <button
                   onClick={() => handleSimulateUpdate({ battery: 50 })}
                   className="w-full py-2 rounded-lg text-xs font-bold bg-dark-950 text-amber-300 border border-dark-700 hover:bg-dark-800 transition"
                 >
-                  Set Baterai 50%
+                  Set battery 50%
                 </button>
                 <button
                   onClick={() => handleSimulateUpdate({ battery: 20 })}
                   className="w-full py-2 rounded-lg text-xs font-bold bg-dark-950 text-rose-300 border border-dark-700 hover:bg-dark-800 transition"
                 >
-                  Set Baterai 20% (Peringatan)
+                  Set battery 20% (Peringatan)
                 </button>
                 <button
                   onClick={() => handleSimulateUpdate({ battery: 10 })}
                   className="w-full py-2 rounded-lg text-xs font-bold bg-dark-950 text-rose-400 border border-dark-700 hover:bg-rose-500/10 transition"
                 >
-                  Set Baterai 10% (Kritis)
+                  Set battery 10% (Kritis)
                 </button>
               </div>
             </div>
 
-            {/* 6. Kapasitas Wadah Sampah (Live Slider & Presets) */}
+            {/* Pengatur kapasitas wadah trash */}
             <div className="bg-dark-900 border border-dark-800 p-4 rounded-xl space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-bold text-gray-200 flex items-center space-x-1.5">
                   <Trash2 className="w-4 h-4 text-cyan-400" />
-                  <span>Kapasitas Wadah Sampah:</span>
+                  <span>Kapasitas tempat sampah:</span>
                 </span>
                 <span className={`text-xs font-sans font-bold ${telemetry.trash >= 95 ? 'text-rose-400' : 'text-cyan-400'}`}>
                   {telemetry.trash}% {telemetry.trash >= 95 ? '(Penuh & Blokir)' : ''}
                 </span>
               </div>
 
-              {/* Slider */}
+              {/* Geseran nilai kapasitas sampah */}
               <input
                 type="range"
                 min="0"
@@ -1040,50 +1040,50 @@ export const Admin: React.FC<AdminProps> = () => {
                 className="w-full accent-cyan-400 bg-dark-800 h-2 rounded-lg cursor-pointer"
               />
 
-              {/* 1 Baris 1 Button Presets */}
+              {/* Tombol preset satu per baris */}
               <div className="flex flex-col space-y-2 pt-1">
                 <button
                   onClick={() => handleSimulateUpdate({ trash: 0 })}
                   className="w-full py-2 rounded-lg text-xs font-bold bg-dark-950 text-gray-300 border border-dark-700 hover:bg-dark-800 transition"
                 >
-                  Set Sampah 0% (Kosong)
+                  Set trash 0% (Kosong)
                 </button>
                 <button
                   onClick={() => handleSimulateUpdate({ trash: 50 })}
                   className="w-full py-2 rounded-lg text-xs font-bold bg-dark-950 text-gray-300 border border-dark-700 hover:bg-dark-800 transition"
                 >
-                  Set Sampah 50% (Separuh)
+                  Set trash 50% (Separuh)
                 </button>
                 <button
                   onClick={() => handleSimulateUpdate({ trash: 96 })}
                   className="w-full py-2 rounded-lg text-xs font-bold bg-dark-950 text-rose-400 border border-dark-700 hover:bg-rose-500/10 transition"
                 >
-                  Set Sampah 96% (Penuh / Tolak Panggilan)
+                  Set trash 96% (Penuh / Tolak Panggilan)
                 </button>
               </div>
             </div>
           </div>
 
-          {/* 7. Sinkronisasi Versi Graf */}
+          {/* Sinkronisasi versi graph */}
           <div className="bg-dark-900 border border-dark-800 p-4 rounded-xl space-y-3">
             <div>
-              <span className="block text-xs font-bold text-white">Sinkronisasi Versi Graf Robot:</span>
+              <span className="block text-xs font-bold text-white">Sinkronisasi versi graph robot:</span>
               <p className="text-[11px] text-gray-400 mt-0.5">
-                Gateway aktif: <strong className="text-cyan-400">v{telemetry.graph.gateway_version}</strong> | Versi di robot: <strong className="text-white">v{telemetry.graph.robot_version}</strong>
+                gateway aktif: <strong className="text-cyan-400">v{telemetry.graph.gateway_version}</strong> | version di robot: <strong className="text-white">v{telemetry.graph.robot_version}</strong>
               </p>
             </div>
-            {/* 1 Baris 1 Button */}
+            {/* Tombol ditampilkan satu per baris */}
             <button
               onClick={() => handleSimulateUpdate({ graph_version: telemetry.graph.gateway_version })}
               className="w-full py-2.5 rounded-lg text-xs font-bold bg-dark-950 text-cyan-400 hover:bg-cyan-500 hover:text-dark-950 border border-dark-700 transition"
             >
-              Sinkronkan Versi Graf ke v{telemetry.graph.gateway_version}
+              Sinkronkan versi graph ke v{telemetry.graph.gateway_version}
             </button>
           </div>
         </div>
       )}
 
-      {/* Centered Modal Popup for Information */}
+      {/* Modal informasi */}
       {showInfoModal && infoModalContent && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-dark-900 border border-dark-700 rounded-2xl w-full max-w-md p-5 shadow-2xl space-y-4 font-sans animate-in fade-in zoom-in-95 duration-150">
@@ -1117,7 +1117,7 @@ export const Admin: React.FC<AdminProps> = () => {
           </div>
         </div>
       )}
-      {/* Custom Themed Confirmation Modal */}
+      {/* Modal konfirmasi */}
       {confirmModal && (
         <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-dark-900 border border-dark-700 rounded-2xl w-full max-w-md p-6 shadow-2xl space-y-4 font-sans animate-in fade-in zoom-in-95 duration-150">
