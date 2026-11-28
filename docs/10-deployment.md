@@ -6,7 +6,7 @@ Topologi contoh menjalankan seluruh sistem operasional pada **satu VPS**:
 
 * **Gateway** - HTTP API, SSE, queue, dispatch MQTT, dan SQLite.
 * **Mosquitto** - broker MQTT lokal untuk gateway dan robot.
-* **Caddy** - reverse proxy untuk HTTP/SSE dan WebSocket MQTT.
+* **nginx** - reverse proxy untuk HTTP/SSE, WebSocket MQTT, dan berkas statis frontend.
 * **Cloudflare Tunnel** - jalur masuk HTTPS/WSS tanpa membuka port publik di VPS.
 * **Robot ADAM** - klien MQTT WSS dan pengunduh `GET /graph.bin` saat boot.
 
@@ -27,11 +27,12 @@ Internet
    |
    | http://127.0.0.1:8080
    v
-[ Caddy ]
-   |-- /mqtt*  -> 127.0.0.1:8083  (Mosquitto WebSocket, robot only)
-   `-- /*      -> 127.0.0.1:3000  (gateway)
+[ nginx ]
+   |-- /mqtt                       -> 127.0.0.1:8083  (Mosquitto WebSocket, robot only)
+   |-- /api, /events, /graph.bin   -> 127.0.0.1:5194  (gateway)
+   `-- /*                          -> /opt/adam/web/frontend/dist
                         |
-                        |-- SQLite: data/adam.db
+                        |-- SQLite: web/backend/data/adam.db
                         |-- SSE /events
                         `-- MQTT client -> 127.0.0.1:1883
                                               |
@@ -51,16 +52,16 @@ Jalur WSS `/mqtt` hanya digunakan robot. Browser tidak pernah membuka koneksi MQ
 
 | Komponen | Bind | Port | Akses |
 | :--- | :--- | :---: | :--- |
-| gateway | `127.0.0.1` | `3000` | Hanya melalui Caddy |
-| Caddy | `127.0.0.1` | `8080` | Hanya melalui Cloudflare Tunnel |
+| gateway | `127.0.0.1` | `5194` | Hanya melalui nginx |
+| nginx | `127.0.0.1` | `8080` | Hanya melalui Cloudflare Tunnel |
 | Mosquitto MQTT | `127.0.0.1` | `1883` | gateway lokal |
-| Mosquitto WebSocket | `127.0.0.1` | `8083` | Caddy / Cloudflare Tunnel |
+| Mosquitto WebSocket | `127.0.0.1` | `8083` | nginx |
 | cloudflared | keluar | `443` | Cloudflare |
 | SSH | sesuai kebijakan | `22` | Admin |
 
 Layanan internal tidak di-bind ke `0.0.0.0` kecuali diperlukan.
 
-## 10.3 Cloudflare Tunnel & Caddy
+## 10.3 Cloudflare Tunnel & nginx
 
 Pada topologi contoh, Cloudflare Tunnel menjalankan `cloudflared` di VPS dan mendaftarkan hostname publik, misalnya `gateway.example.invalid`. Konfigurasi ingress minimal:
 
@@ -74,22 +75,22 @@ ingress:
   - service: http_status:404
 ```
 
-Caddy menerima trafik dari tunnel dan memisahkan WebSocket MQTT dari aplikasi:
+Konfigurasi situs nginx ada di [`web/nginx.conf`](../web/nginx.conf). Salin ke VPS lalu aktifkan:
 
-```caddyfile
-http://127.0.0.1:8080 {
-	handle /mqtt* {
-		reverse_proxy 127.0.0.1:8083
-	}
-	handle {
-		reverse_proxy 127.0.0.1:3000
-	}
-}
+```bash
+cp web/nginx.conf /etc/nginx/sites-available/adam
+ln -s /etc/nginx/sites-available/adam /etc/nginx/sites-enabled/adam
+nginx -t && systemctl reload nginx
 ```
 
-* Cloudflare menangani TLS di edge; koneksi `cloudflared` -> Caddy -> Mosquitto berada di localhost.
-* WebSocket MQTT memakai jalur `/mqtt`.
-* SSE tidak boleh di-buffer. Pastikan Caddy/Cloudflare tidak meng-cache `/events`; Gateway mengirim heartbeat setiap 15 detik.
+Perilaku utamanya:
+
+* `/mqtt` diteruskan ke WebSocket Mosquitto di `127.0.0.1:8083` dengan header `Upgrade`.
+* `/events` diteruskan ke gateway di `127.0.0.1:5194` dengan `proxy_buffering off`; SSE tidak boleh di-buffer atau di-cache.
+* `/api/*`, `/graph.bin`, `/healthz`, dan `/save` diteruskan ke gateway yang sama, lengkap dengan `X-Forwarded-For` untuk rate limit.
+* Path lain disajikan dari `/opt/adam/web/frontend/dist` dengan fallback `index.html` untuk SPA.
+* Cloudflare menangani TLS di edge; koneksi `cloudflared` -> nginx -> Mosquitto berada di localhost.
+* WebSocket MQTT memakai jalur `/mqtt`, dan gateway mengirim heartbeat SSE setiap 15 detik agar koneksi tidak diputus proxy.
 * Cloudflare Access **opsional** untuk melindungi `/admin*`, `/api/admin/*`, dan `/save`. Access tidak dipasang di `/mqtt`, `/api/call`, `/api/graph`, `/graph.bin`, atau `/events`, karena robot dan pengguna publik membutuhkannya.
 * Jika memakai Cloudflare Access untuk admin, login admin di gateway tetap dipertahankan; Access adalah lapisan tambahan, bukan pengganti sesi.
 
@@ -253,7 +254,7 @@ User=adam
 Group=adam
 WorkingDirectory=/opt/adam
 EnvironmentFile=/opt/adam/.env
-ExecStart=/usr/bin/node server/index.js
+ExecStart=/opt/adam/web/backend/adam-gateway
 Restart=always
 RestartSec=3
 NoNewPrivileges=true
@@ -269,7 +270,7 @@ Service lain diaktifkan dengan:
 
 ```bash
 systemctl enable --now mosquitto
-systemctl enable --now caddy
+systemctl enable --now nginx
 systemctl enable --now cloudflared
 systemctl enable --now adam-gateway
 ```
@@ -282,10 +283,10 @@ systemctl enable --now adam-gateway
 * `allow_anonymous false` dan `acl_file` wajib.
 * `.env` berisi `SESSION_SECRET`, kredensial MQTT, dan konfigurasi sensitif; permission `0600`, dimiliki oleh akun service.
 * Rate limit `POST /api/call` (default 1 request/10 detik per IP/`client_id`) dan batas queue (default 20 `queued`).
-* **Trusted proxy untuk rate limit**: IP asli diambil dari `X-Forwarded-For` pertama yang diteruskan Caddy (yang menerima trafik hanya dari Cloudflare Tunnel di localhost). Header dari sumber lain diabaikan, sehingga IP tidak dapat dipalsukan oleh klien langsung dan seluruh pengguna publik tidak terbaca sebagai satu IP VPS.
+* **Trusted proxy untuk rate limit**: IP asli diambil dari `X-Forwarded-For` pertama yang diteruskan nginx (yang menerima trafik hanya dari Cloudflare Tunnel di localhost). Header dari sumber lain diabaikan, sehingga IP tidak dapat dipalsukan oleh klien langsung dan seluruh pengguna publik tidak terbaca sebagai satu IP VPS.
 * Validasi ketat input graf di `POST /save`: label `A`-`Z` unik dengan `A` wajib ada, boleh tidak berurutan, maksimal 26 node; bobot `1..63`; tidak ada self-loop/duplicate pair; maksimal satu edge per arah mata angin per node; graf terhubung dari `A`; reverse edge dibuat otomatis.
 * Password, token sesi, dan kredensial MQTT tidak dicatat di log.
-* Mosquitto, node, Caddy, dan cloudflared diperbarui secara berkala.
+* Mosquitto, gateway Go, nginx, dan cloudflared diperbarui secara berkala.
 * Akses SSH dibatasi dan menggunakan key, bukan password.
 
 ## 10.10 Observability & Operasional

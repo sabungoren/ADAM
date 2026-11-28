@@ -1,5 +1,5 @@
 # Local deployment / VPS artifacts
 cloudflared*
 ecosystem.config.js
-nginx.conf*
+nginx.conf.local
 ram-watchdog*

@@ -37,5 +37,7 @@ VITE_API_URL=http://localhost:5194
 ```bash
 npm run dev
 ```
-Aplikasi web dapat diakses di `http://localhost:5193`.
+Aplikasi web dapat diakses di `http://localhost:5193`. `PORT`/`VITE_PORT` hanya dipakai Vite saat development.
+
+Untuk produksi, hasil `npm run build` disajikan oleh nginx melalui [`../nginx.conf`](../nginx.conf).
 
