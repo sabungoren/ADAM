@@ -19,15 +19,15 @@
 static const char* TAG = "main";
 
 #ifndef ADAM_MOTOR_DEMO
-// Normal mode: the full application (MQTT, Dijkstra, sensors, dwell)
+// Mode normal: aplikasi penuh (MQTT, Dijkstra, sensor, dwell)
 
-// Normal application entry point
+// Titik masuk aplikasi normal
 void app_main(void) {
     ESP_LOGI(TAG, "Startup...");
     ESP_LOGI(TAG, "Free memory: %" PRIu32 " bytes", esp_get_free_heap_size());
     ESP_LOGI(TAG, "IDF version: %s", esp_get_idf_version());
 
-    // Initialize NVS
+    // Inisialisasi NVS
     esp_err_t ret = nvs_flash_init();
     if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
         ESP_ERROR_CHECK(nvs_flash_erase());
@@ -35,27 +35,26 @@ void app_main(void) {
     }
     ESP_ERROR_CHECK(ret);
 
-    // Initialize the global network stack
+    // Inisialisasi stack jaringan global
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
 
-    // Boot at Node 'A' facing north, status IDLE (spec 03.1): the motor starts
-    // at north, the Route Finder starts at node 0 and the executor starts IDLE.
-    // Hardware layer first (motor, sensors, servo), Task Executor after (spec 07.1)
+    // Saat boot, robot berada di node 'A' menghadap utara dengan status IDLE: motor
+    // dimulai menghadap utara, Route Finder dimulai di node 0, dan executor dimulai IDLE.
+    // Lapisan perangkat keras diinisialisasi terlebih dahulu (motor, sensor, servo), lalu Task Executor.
     ESP_ERROR_CHECK(motor_init());
     ESP_ERROR_CHECK(sensors_init());
     ESP_ERROR_CHECK(dwell_init());
 
     ESP_ERROR_CHECK_WITHOUT_ABORT(wifi_init_sta());
 
-    // The graph is downloaded from the server (GET /graph.bin, https) - Task
-    // Fetch starts here; MQTT waits for it to settle in mqtt_app_start().
+    // graf diunduh dari server (GET /graph.bin, https). Task Fetch dimulai di sini;
+    // MQTT menunggu hingga selesai di mqtt_app_start().
     ESP_ERROR_CHECK(graph_fetch_init());
 
-    // Consumers before the producer: the MQTT connect handler publishes the
-    // telemetry snapshot before online = 1 (spec 06.4), so the executor must be
-    // initialized before the client can connect. The Route Finder waits for
-    // the mailbox.
+    // Konsumen diinisialisasi sebelum produsen: handler koneksi MQTT mempublikasikan
+    // snapshot telemetri sebelum online = 1, sehingga executor harus siap sebelum klien
+    // dapat terhubung. Route Finder menunggu kotak surat siap.
     ESP_ERROR_CHECK(path_resolver_init());
     ESP_ERROR_CHECK(executor_init());
 
@@ -63,8 +62,8 @@ void app_main(void) {
 }
 
 #else
-// Motor demo mode: L298N only, no WiFi/MQTT/sensors/navigation
-// Sequence: forward -> coast -> backward -> coast -> left -> right -> stop
+// Mode demo motor: hanya L298N, tanpa WiFi/MQTT/sensor/navigasi
+// Urutan: maju -> meluncur -> mundur -> meluncur -> kiri -> kanan -> berhenti
 #    include "freertos/FreeRTOS.h"
 #    include "freertos/task.h"
 
@@ -72,7 +71,7 @@ void app_main(void) {
     ESP_LOGI(TAG, "=== ADAM MOTOR DEMO ===");
     motor_init();
 
-    const int speed = 160; // target PWM for line following (PID base speed)
+    const int speed = 160; // Duty PWM dasar untuk mengikuti garis (basis PID).
     for (;;) {
         ESP_LOGI(TAG, "[1] FORWARD %d (2000 ms)", speed);
         motor_set_speed(speed, speed);

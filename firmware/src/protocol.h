@@ -9,7 +9,7 @@ typedef enum {
     ADAM_STATUS_MOVING = 1,
     ADAM_STATUS_DWELL = 2,
     ADAM_STATUS_ERROR = 3,
-    // Reserved: was the internal BFD-1000 Near brake, no longer emitted
+    // Dicadangkan: sebelumnya rem Near internal BFD-1000, tidak lagi dipancarkan.
     ADAM_STATUS_OBSTACLE = 4,
 } adam_status_t;
 
@@ -32,10 +32,10 @@ typedef enum {
     ADAM_ERR_FETCH_FAILED = 5,
 } adam_error_t;
 
-// [req_id:2 little-endian][byte:1]; req_id 0x0000 is reserved (spec 06.4)
+// [req_id:2 little-endian][byte:1]; req_id 0x0000 dicadangkan.
 typedef struct {
     uint16_t id;
-    // Byte payload; the union member names the message it carries
+    // Payload byte; nama anggota union menunjukkan pesan yang dibawanya.
     union {
         uint8_t data;
         uint8_t result; // ack: [req_id][result]
@@ -44,12 +44,12 @@ typedef struct {
     };
 } adam_req_t;
 
-// One command from the gateway: target node (spec 06.4). internal =
-// firmware-generated auto-park to Home when the bin is full (spec 07.6): no
-// ack/req_id is sent for it and the robot skips the dwell at Home.
+// Satu perintah dari gateway: node tujuan. internal = true menandakan parkir otomatis
+// ke Home yang dibuat firmware saat tempat sampah penuh: tidak ada ack/req_id yang dikirim
+// untuk job ini dan robot melewati dwell di Home.
 typedef struct {
     adam_req_t req;
     bool internal;
 } adam_job_t;
 
-#endif // SRC_PROTOCOL_H
+#endif

@@ -1,0 +1,11 @@
+# Go & air build output
+adam-gateway*
+/tmp/
+*.test
+
+# SQLite & runtime data
+data/
+*.db
+*.db-*
+*.sqlite
+*.sqlite3

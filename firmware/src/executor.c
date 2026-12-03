@@ -22,10 +22,10 @@
 
 static const char* TAG = "executor";
 
-// s_state = what the task loop is doing, s_last_published_status = last published wire code
-// (adam_status_t). OBSTACLE is reserved and no longer emitted.
-// STATE_DWELL keeps "serving at the lid" distinct from STATE_IDLE so internal
-// code can tell an idle robot from one that is still in its dwell window.
+// s_state = aktivitas loop tugas, s_last_published_status = kode status protokol terakhir yang dipublikasikan
+// (adam_status_t). OBSTACLE dicadangkan dan tidak lagi dipancarkan.
+// STATE_DWELL membedakan "sedang melayani di tutup" dari STATE_IDLE agar kode internal
+// dapat membedakan robot idle dari robot yang masih dalam jendela dwell.
 typedef enum {
     STATE_IDLE,
     STATE_MOVING,
@@ -45,32 +45,32 @@ static executor_telemetry_t s_telemetry = {
     .current_pos = {'A', 0},
 };
 static int s_last_published_status = -1;
-// next < 0 = no next node; see publish_state()
+// next < 0 = tidak ada node berikutnya; lihat publish_state()
 #define POS_NEXT_NONE (-1)
 static void publish_state(size_t current, int next, adam_status_t status);
 static void publish_error(uint16_t req_id, adam_error_t reason);
 
-// PID line follower constants (base speed 160, Kp 45, Kd 18)
+// Konstanta PID line follower (kecepatan dasar 160, Kp 45, Kd 18)
 #define PID_BASE_SPEED 160
 #define PID_KP 45.0f
 #define PID_KD 18.0f
-#define PID_LOOP_MS 10 // 100 Hz control loop (spec 07.1)
+#define PID_LOOP_MS 10 // Loop kontrol 100 Hz.
 
-// Node detection (spec 02.3): the TCS3200 color marker is the primary detector.
-// One measurement blocks the control loop for a few ms, so it is sampled on an
-// interval and debounced. A node on a straight stretch or at a line end has no
-// side branches, so the line pattern alone cannot find it.
+// Deteksi node: penanda warna TCS3200 adalah detektor utama.
+// Satu pengukuran memblokir loop kontrol selama beberapa milidetik, sehingga diambil
+// secara berkala dan didebounce. Node pada lintasan lurus atau ujung garis tidak memiliki
+// cabang samping, sehingga pola garis saja tidak dapat menemukannya.
 #define NODE_MARKER_SAMPLE_MS 100
 #define NODE_MARKER_RUNS 2
-// Fallback when the color sensor is unavailable: a branch pattern (centre plus
-// at least one side) held for several control loops (10 ms each).
+// Fallback saat sensor warna tidak tersedia: pola cabang (tengah ditambah
+// setidaknya satu sisi) yang bertahan selama beberapa loop kontrol (masing-masing 10 ms).
 #define NODE_BRANCH_RUNS 3
 #define LINE_PATTERN_CENTER 0b010
 #define LINE_PATTERN_SIDES 0b101
-// Navigation errors: line lost while MOVING (spec 07.2) and step timeout.
-// The edge weight is a relative distance / estimated travel time (1..63), so
-// one fixed deadline cannot fit every edge: a weight-47 edge takes far longer
-// than a weight-1 edge. Budget = base (turn manoeuvre + margin) + weight.
+// Error navigasi: garis hilang saat MOVING dan batas waktu langkah habis.
+// bobot edge adalah jarak relatif / estimasi waktu tempuh (1..63), sehingga satu
+// batas waktu tetap tidak cocok untuk semua edge: edge berbobot 47 membutuhkan waktu
+// jauh lebih lama daripada edge berbobot 1. Anggaran = dasar (manuver belok + margin) + bobot.
 #define LINE_LOST_MS 500
 #define STEP_TIMEOUT_BASE_MS 10000
 #define STEP_TIMEOUT_PER_WEIGHT_MS 1000
@@ -80,8 +80,8 @@ static size_t s_step_index = 0;
 
 static float s_last_line_error = 0.0f;
 
-// Node detection counters (spec 02.3): consecutive color-marker samples, and
-// consecutive branch patterns for the fallback path.
+// Penghitung deteksi node: sampel penanda warna berurutan, dan
+// pola cabang berurutan untuk lintasan fallback.
 static int s_marker_streak = 0;
 static int s_branch_streak = 0;
 static int64_t s_next_marker_sample_ms = 0;
@@ -94,20 +94,19 @@ static int64_t s_step_deadline = 0;
 static int64_t s_step_started_ms = 0;
 static int32_t s_step_budget_ms = 0;
 static int64_t s_line_lost_since_ms = -1;
-// True only while the robot is actually following the line. It stays false
-// during the in-place turn at a node, so the sensor mock does not consume the
-// new edge's non-node lead-in while the robot is still rotating. Without this,
-// a short edge (weight 1-2) reaches its node window during the turn, the mock
-// marker is already on when the executor resumes, and the anti-false-arrival
-// latch can never clear.
+// Bernilai true hanya saat robot benar-benar mengikuti garis. Tetap false
+// selama belok di tempat pada node, agar mock sensor tidak menghabiskan
+// bagian awal edge baru yang bukan node saat robot masih berputar. Tanpa ini,
+// edge pendek (bobot 1-2) mencapai jendela nodenya saat berputar, penanda mock
+// sudah aktif saat executor lanjut, dan latch anti-kedatangan-palsu tidak pernah terlepas.
 static volatile bool s_line_active = false;
-// Anti false-arrival latch: after an arrival the marker (or the branch pattern
-// on the fallback path) has to leave the sensor view before the next node may
-// be detected. Starts true: at boot/reset the robot sits on Home's marker, so
-// that marker must clear before the first node of the ride is reported.
+// Latch anti-kedatangan-palsu: setelah kedatangan, penanda (atau pola cabang
+// pada lintasan fallback) harus keluar dari pandangan sensor sebelum node berikutnya
+// boleh terdeteksi. Dimulai true: saat boot/reset robot berada di penanda Home,
+// sehingga penanda itu harus hilang sebelum node pertama perjalanan dilaporkan.
 static bool s_wait_marker_clear = true;
 
-// Serial log name only - never sent on the wire (docs/06-protocol.md)
+// Nama log serial saja; tidak pernah dikirim melalui protokol.
 static const char* err_name(adam_error_t err) {
     switch (err) {
     case ADAM_ERR_NO_PATH:
@@ -131,9 +130,9 @@ adam_status_t executor_status(void) {
 }
 
 #ifdef ADAM_SENSOR_MOCK
-// Sensor-mock support: expose the edge being driven so the mock line follows
-// the real graph (sensors.c). Read-only peek at the executor's navigation
-// state; only compiled into mock builds.
+// Dukungan mock sensor: mengekspos edge yang sedang dilalui agar mock garis mengikuti
+// graf yang sebenarnya (sensors.c). Pembacaan saja pada status navigasi executor;
+// hanya dikompilasi pada build mock.
 bool executor_active_edge(size_t* from, size_t* to) {
     if (s_state != STATE_MOVING || !s_line_active || s_step_index == 0 || s_step_index >= s_nav_path.len) {
         return false;
@@ -159,17 +158,16 @@ void executor_publish_telemetry(void) {
     xSemaphoreGive(s_publish_mutex);
 }
 
-// Boot status (spec 07.2): before online = 1 the connect handler has already
-// published the telemetry snapshot; here the boot decision settles - ERROR
-// (with the FETCH_FAILED error) when every attempt failed, IDLE once the graph
-// is installed.
-// @return true when settled and the task loop may run
+// Status boot: sebelum online = 1, handler koneksi sudah mempublikasikan snapshot telemetri;
+// di sini keputusan boot ditetapkan - ERROR (dengan error FETCH_FAILED) jika semua
+// percobaan gagal, IDLE setelah graf terpasang.
+// @return true jika status sudah ditetapkan dan loop tugas boleh berjalan.
 static bool wait_boot_status(void) {
-    // Query graph_fetch's own state instead of having it push state to us.
-    // graph_fetch owns the "fetch failed" state, so we pull it from there.
+    // Baca status milik graph_fetch sendiri, bukan meminta graph_fetch mendorong status ke sini.
+    // graph_fetch adalah pemilik status "fetch failed", sehingga kita mengambilnya dari sana.
     if (!graph_fetch_success()) {
-        // error(req_id = 0, FETCH_FAILED) + ERROR, graph_version stays 0
-        // (spec 06.4): the robot takes no job until reset or reboot.
+        // error(req_id = 0, FETCH_FAILED) + ERROR, graph_versi tetap 0:
+        // robot tidak menerima job sampai reset atau reboot.
         publish_error(0, ADAM_ERR_FETCH_FAILED);
         publish_state(path_resolver_current(), POS_NEXT_NONE, ADAM_STATUS_ERROR);
         ESP_LOGE(TAG, "Fetch failed, entering ERROR");
@@ -182,12 +180,12 @@ static bool wait_boot_status(void) {
     return true;
 }
 
-// current_pos = [current:1][next:1], retain; next = 0x00 when heading nowhere.
-// next is a node *index*, so it needs its own "none" value: 0 is node 'A', while
-// the wire sentinel for "no next node" is 0x00 (spec 06.4). Passing 0
-// here would report "nowhere" whenever the robot heads for Home.
-// The mutex serializes state updates with MQTT replay through both publish calls;
-// the critical section protects the small shared snapshot itself.
+// current_pos = [current:1][next:1], retain; next = 0x00 saat tidak menuju node mana pun.
+// next adalah *indeks* node, sehingga perlu nilai "tidak ada" sendiri: 0 adalah node 'A',
+// sedangkan sentinel protokol untuk "tidak ada node berikutnya" adalah 0x00. Meneruskan 0
+// di sini akan melaporkan "tidak ada tujuan" saat robot menuju Home.
+// Mutex menserialisasi pembaruan status dengan pemutaran ulang MQTT melalui kedua pemanggilan publish;
+// critical section melindungi snapshot bersama yang kecil itu sendiri.
 static void publish_state(size_t current, int next, adam_status_t status) {
     uint8_t pos[2] = {(uint8_t)(current + 'A'), (uint8_t)(next >= 0 ? next + 'A' : 0)};
     bool status_changed;
@@ -210,18 +208,18 @@ static void publish_state(size_t current, int next, adam_status_t status) {
     xSemaphoreGive(s_publish_mutex);
 }
 
-// Publish trash right after the lid closes (spec 07.4, 04); at boot it goes out
-// through the MQTT connect handler.
+// Publikasikan level sampah tepat setelah tutup ditutup; saat boot nilai ini dikirim
+// melalui handler koneksi MQTT.
 static void publish_trash(void) {
     uint8_t trash = sensors_get_trash_level_percent();
     mqtt_publish_u8(MQTT_TRASH_TOPIC, trash, 1, true);
 }
 
-// Auto-park (spec 07.6): when a stop ends and the bin already reached the full
-// threshold, raise an internal job back to Home so the robot never blocks a
-// serving node while the bin is full (the gateway rejects new calls with
-// TRASH_FULL/bin_full anyway). Skipped on Home itself - emptying the bin is
-// done there, and a fresh trash value arrives with the next reset/dwell.
+// Parkir otomatis: saat dwell selesai dan tempat sampah sudah mencapai ambang penuh,
+// buat job internal kembali ke Home agar robot tidak memblokir node layanan
+// saat tempat sampah penuh (gateway tetap menolak panggilan baru dengan TRASH_FULL/bin_full).
+// Dilewati saat sudah di Home; pengosongan dilakukan di sana dan nilai trash baru akan
+// dikirim pada reset/dwell berikutnya.
 static void maybe_auto_park(void) {
     if (path_resolver_current() == 0) {
         return;
@@ -230,14 +228,14 @@ static void maybe_auto_park(void) {
     if (trash < SENSORS_TRASH_FULL_PERCENT) {
         return;
     }
-    ESP_LOGW(TAG, "Trash at %d%%, auto-parking to Home", (int)trash);
+    ESP_LOGW(TAG, "tempat sampah full at %d%%, auto-parking to home", (int)trash);
     mqtt_enqueue_internal_home();
 }
 
-// One dwell on the target node (spec 04): publish DWELL, run the blocking dwell
-// window, then settle back to IDLE. The rollback is conditional because
-// executor_set_error() can be raised from the Route Finder task while
-// dwell_run() blocks - its ERROR status must not be overwritten by IDLE.
+// Satu dwell pada node tujuan: publikasikan DWELL, jalankan jendela dwell yang memblokir,
+// lalu kembali ke IDLE. Pengembalian status bersyarat karena executor_set_error() dapat
+// dipanggil dari tugas Route Finder saat dwell_run() memblokir; status ERROR tidak boleh
+// ditimpa menjadi IDLE.
 static void run_dwell(size_t node) {
     s_state = STATE_DWELL;
     publish_state(node, POS_NEXT_NONE, ADAM_STATUS_DWELL);
@@ -253,9 +251,9 @@ static void run_dwell(size_t node) {
     maybe_auto_park();
 }
 
-// [req_id:2 LE][code:1], QoS 1, no retain (spec 06.4). The id comes from the
-// caller so it can never be stale; 0 for an error that belongs to no request
-// (spec 07.3). Single writer for adam/srv/error.
+// [req_id:2 LE][code:1], QoS 1, tanpa retain. ID berasal dari pemanggil agar
+// tidak pernah usang; 0 untuk error yang tidak terkait request mana pun.
+// Penulis tunggal untuk adam/srv/error.
 static void publish_error(uint16_t req_id, adam_error_t reason) {
     adam_req_t data = {
         .id = req_id,
@@ -266,44 +264,43 @@ static void publish_error(uint16_t req_id, adam_error_t reason) {
 
 void executor_set_error(uint16_t req_id, adam_error_t reason) {
     if (s_state == STATE_ERROR) {
-        // Already stopped: the state transition must not repeat, but the
-        // failure still has to reach the gateway - e.g. a job that raced
-        // into the ERROR window reports its own error here (spec 07.3).
+        // Sudah dwell: transisi status tidak boleh diulang, tetapi kegagalan
+        // tetap harus sampai ke gateway - misalnya job yang masuk saat jendela
+        // ERROR melaporkan kesalahannya di sini.
         publish_error(req_id, reason);
         ESP_LOGE(TAG, "Already in ERROR: %s reported without re-entering", err_name(reason));
         return;
     }
     s_state = STATE_ERROR;
 
-    // The motor stops and the lid is closed (spec 07.3)
+    // Motor dihentikan dan tutup ditutup.
     motor_halt();
     dwell_close_lid();
-    // Flush every queue (spec 07.2)
+    // Kosongkan semua queue.
     path_resolver_flush_paths();
     mqtt_flush_jobs();
 
     publish_error(req_id, reason);
-    // Update current_pos and status in one snapshot transaction (spec 07.3).
+    // Perbarui current_pos dan status dalam satu transaksi snapshot.
     publish_state(path_resolver_current(), POS_NEXT_NONE, ADAM_STATUS_ERROR);
     ESP_LOGE(TAG, "ERROR: %s, waiting for admin reset", err_name(reason));
 }
 
-// Raised by the MQTT task when an admin reset is accepted (spec 07.3.2). Only a
-// flag: the executor loop is the sole writer of s_nav_path/s_state, so a cross-task
-// request can never race the navigation state.
+// Dinaikkan oleh tugas MQTT saat reset admin diterima. Hanya berupa flag:
+// loop executor adalah satu-satunya penulis s_nav_path/s_state, sehingga request
+// lintas tugas tidak dapat menimbulkan balapan pada status navigasi.
 static volatile bool s_reset_pending = false;
 
 void executor_request_reset(void) {
     s_reset_pending = true;
 }
 
-// Admin reset = state fresh, a reboot without cutting power (spec 07.3.2):
-// clear every internal piece of state, force the logical position to Home
-// facing north - placing the robot there is an operational prerequisite the
-// firmware cannot verify - re-fetch the graph with the boot rules, and
-// republish the whole retained telemetry so stale state (e.g. trash emptied
-// at Home) is refreshed. The reset itself never gets an ack/error; success is
-// the retained IDLE + [A][0] + matching graph_version.
+// Reset admin mengembalikan status ke kondisi awal, seperti reboot tanpa memutus daya:
+// bersihkan seluruh status internal, paksa posisi logis ke Home menghadap utara
+// (menempatkan robot di sana adalah prasyarat operasional yang tidak dapat diverifikasi firmware),
+// ambil ulang graph dengan aturan boot, dan publikasikan ulang seluruh telemetri retain
+// agar status usang (misalnya trash yang dikosongkan di Home) diperbarui. Reset tidak pernah
+// mendapat ack/error; keberhasilan ditandai oleh IDLE + [A][0] retain dan graph_version yang sesuai.
 static void perform_reset(void) {
     ESP_LOGW(TAG, "Admin reset: clearing state, re-fetch graph, force [A][0] north");
 
@@ -322,32 +319,31 @@ static void perform_reset(void) {
     motor_turn_to_heading(DIR_NORTH);
     publish_state(0, POS_NEXT_NONE, ADAM_STATUS_IDLE);
 
-    // Re-fetch with the boot rules: version 0 while loading, and on failure
-    // version stays 0 so every gate refuses jobs (spec 06.4, 07.3.2). The
-    // fetch runs in its own task - this one's 4 KB stack cannot hold the TLS
-    // handshake.
+    // Ambil ulang dengan aturan boot: versi 0 saat memuat, dan jika gagal versi tetap 0
+    // sehingga setiap gerbang menolak job. Pengambilan berjalan di tugasnya sendiri
+    // karena stack 4 KB tugas ini tidak cukup untuk handshake TLS.
     graph_invalidate();
     mqtt_publish_graph_version(0);
     if (graph_fetch_rerun()) {
-        // Republish the full retained telemetry even if nothing changed.
-        s_last_published_status = -1; // force the status out again
+        // Publikasikan ulang seluruh telemetri retain meskipun tidak ada yang berubah.
+        s_last_published_status = -1; // Mengarahkan publikasi status agar tetap dikirim.
         publish_state(0, POS_NEXT_NONE, ADAM_STATUS_IDLE);
         uint8_t battery = sensors_get_battery_percent();
         uint8_t trash = sensors_get_trash_level_percent();
         mqtt_publish_u8(MQTT_BATTERY_TOPIC, battery, 1, true);
         mqtt_publish_u8(MQTT_TRASH_TOPIC, trash, 1, true);
         s_state = STATE_IDLE;
-        ESP_LOGI(TAG, "Reset done: IDLE at [A][0], graph version %d", (int)graph_version());
+        ESP_LOGI(TAG, "Reset done: IDLE at [A][0], versi graph %d", (int)graph_version());
     } else {
         publish_error(0, ADAM_ERR_FETCH_FAILED);
         publish_state(0, POS_NEXT_NONE, ADAM_STATUS_ERROR);
         s_state = STATE_ERROR;
-        ESP_LOGE(TAG, "Graph re-fetch failed, staying in ERROR");
+        ESP_LOGE(TAG, "graph re-fetch failed, staying in ERROR");
     }
 }
 
-// Turn onto the edge direction and reset the deadline (spec 03.2)
-// @return false when the edge is not valid in the current graph
+// Berputar ke arah edge dan mengatur ulang batas waktu.
+// @return false jika edge tidak valid pada graf yang terpasang.
 static bool move_begin_step(void) {
     s_line_active = false;
 
@@ -367,10 +363,10 @@ static bool move_begin_step(void) {
     motor_turn_to_heading((dir_t)EDGE_DIR(edge));
     s_state = STATE_MOVING;
 
-    // Edge start enters MOVING; update status and current_pos atomically (spec 07.4).
+    // Awal edge memasuki status MOVING; perbarui status dan current_pos secara atomik.
     publish_state(from, (int)to, ADAM_STATUS_MOVING);
 
-    // Per-edge deadline: fixed base plus one second per weight unit
+    // Batas waktu per edge: dasar tetap ditambah satu detik per satuan bobot.
     s_step_budget_ms = STEP_TIMEOUT_BASE_MS + ((int32_t)EDGE_WEIGHT(edge) * STEP_TIMEOUT_PER_WEIGHT_MS);
     s_step_started_ms = now_ms();
     s_step_deadline = s_step_started_ms + s_step_budget_ms;
@@ -381,14 +377,14 @@ static bool move_begin_step(void) {
              (int)(from + 'A'), (int)(to + 'A'), STR_DIR[EDGE_DIR(edge)], (unsigned)EDGE_WEIGHT(edge),
              (int)s_step_budget_ms);
 
-    // Let the mock start the new edge only now: the turn and the telemetry
-    // publish above must not eat the edge's non-node lead-in.
+    // Pengikutan garis dimulai setelah belokan dan publikasi telemetri, agar bagian
+    // awal edge yang bukan node tidak terhabiskan selama manuver.
     s_line_active = true;
     return true;
 }
 
-// Line pattern summary of the BFD-1000 channels
-// @return 3-bit mask (bit0 = left, bit1 = mid, bit2 = right)
+// Ringkasan pola garis dari kanal BFD-1000.
+// @return mask 3-bit (bit0 = kiri, bit1 = tengah, bit2 = kanan).
 static inline int line_pattern(const int line[SENSORS_LINE_COUNT]) {
     int pattern = 0;
     for (int i = 0; i < SENSORS_LINE_COUNT; i++) {
@@ -397,8 +393,8 @@ static inline int line_pattern(const int line[SENSORS_LINE_COUNT]) {
     return pattern;
 }
 
-// Weighted line error from the active sensor positions
-// @return error -1..1 (sensor positions -2..+2, normalized by 2)
+// error garis berbobot dari posisi sensor aktif.
+// @return error -1..1 (posisi sensor -2..+2, dinormalisasi dengan 2).
 static float line_error(const int line[SENSORS_LINE_COUNT]) {
     static const int weight[SENSORS_LINE_COUNT] = {-2, 0, 2};
     int sum = 0;
@@ -416,13 +412,13 @@ static float line_error(const int line[SENSORS_LINE_COUNT]) {
     return ((float)sum / (float)count) / 2.0f;
 }
 
-// One MOVING iteration: PID, node detection, LINE_LOST, timeout
+// Satu iterasi MOVING: PID, deteksi node, LINE_LOST, timeout.
 static void moving_tick(void) {
     int line[SENSORS_LINE_COUNT];
     sensors_read_line(line);
     int pattern = line_pattern(line);
 
-    // LINE_LOST (spec 07.2): no sensor sees the line
+    // LINE_LOST: tidak ada sensor yang melihat garis.
     if (pattern == 0) {
         if (s_line_lost_since_ms < 0) {
             s_line_lost_since_ms = now_ms();
@@ -435,7 +431,7 @@ static void moving_tick(void) {
         s_line_lost_since_ms = -1;
     }
 
-    // PID line follower: weighted line error -1..1 with differential steering
+    // Line follower PID: error garis berbobot -1..1 dengan kemudi diferensial.
     float error = line_error(line);
 
     float p_term = PID_KP * error;
@@ -444,10 +440,10 @@ static void moving_tick(void) {
 
     motor_set_speed(PID_BASE_SPEED - (int)(p_term + d_term), PID_BASE_SPEED + (int)(p_term + d_term));
 
-    // Node arrival detection (spec 02.3): the TCS3200 color marker is the
-    // primary detector, so a node on a straight stretch or at a line end
-    // (centre sensor only) is still found. Sample it on an interval because one
-    // measurement blocks the control loop for a few ms, then debounce over
+    // Deteksi kedatangan node: penanda warna TCS3200 adalah detektor utama,
+    // sehingga node pada lintasan lurus atau ujung garis (hanya sensor tengah)
+    // tetap dapat ditemukan. Pengukuran diambil berkala karena satu pembacaan
+    // memblokir loop kontrol selama beberapa milidetik, lalu didebounce selama
     // NODE_MARKER_RUNS.
     if (now_ms() >= s_next_marker_sample_ms) {
         s_next_marker_sample_ms = now_ms() + NODE_MARKER_SAMPLE_MS;
@@ -461,8 +457,8 @@ static void moving_tick(void) {
     }
     bool marker_present = (s_marker_streak >= NODE_MARKER_RUNS);
 
-    // Fallback for a dead color sensor: a branch (centre + at least one side)
-    // means a node. A straight node is invisible to this path.
+    // Fallback untuk sensor warna yang mati: cabang (tengah + setidaknya satu edge)
+    // berarti node. node lurus tidak terlihat oleh lintasan ini.
     bool branch = (pattern & LINE_PATTERN_CENTER) && (pattern & LINE_PATTERN_SIDES);
     if (branch && !s_wait_marker_clear) {
         if (s_branch_streak < NODE_BRANCH_RUNS) {
@@ -472,8 +468,8 @@ static void moving_tick(void) {
         s_branch_streak = 0;
     }
 
-    // After one arrival the marker (or, on the fallback path, the branch) has
-    // to leave the sensors before the next node may be reported.
+    // Setelah satu kedatangan, penanda (atau, pada lintasan fallback, cabang) harus
+    // keluar dari sensor sebelum node berikutnya boleh dilaporkan.
     if (s_wait_marker_clear && !marker_present && !branch) {
         s_wait_marker_clear = false;
     }
@@ -490,7 +486,7 @@ static void moving_tick(void) {
     }
 
     if (!node_detected) {
-        // Step timeout: the node was not reached
+        // Batas waktu langkah habis: node tidak tercapai.
         if (now_ms() > s_step_deadline) {
             ESP_LOGE(TAG,
                      "Step %d/%d not finished in %lld ms (budget %d ms, pattern=0x%X marker_streak=%d "
@@ -500,13 +496,13 @@ static void moving_tick(void) {
             executor_set_error(s_nav_path.job.req.id, ADAM_ERR_NODE_TIMEOUT);
             return;
         }
-        return; // not there yet, keep running the PID
+        return; // node belum tercapai; PID tetap berjalan.
     }
 
-    // Valid node arrival
+    // Kedatangan node yang valid.
     motor_halt();
     s_line_active = false;
-    ESP_LOGI(TAG, "Node detected (marker: %s)", node_via_marker ? "TCS3200 color" : "line branch fallback");
+    ESP_LOGI(TAG, "node detected (marker: %s)", node_via_marker ? "TCS3200 color" : "line branch fallback");
 
     size_t to = s_nav_path.path[s_step_index];
     s_marker_streak = 0;
@@ -515,40 +511,40 @@ static void moving_tick(void) {
     path_resolver_set_current(to);
     s_step_index++;
 
-    // Home (Node A): face north again (spec 03.1, 07.2)
+    // Home (node A): hadap utara kembali.
     if (to == 0) {
         motor_turn_to_heading(DIR_NORTH);
     }
 
     if (s_step_index >= s_nav_path.len) {
-        // Path finished; publish the destination with its settled status directly.
+        // lintasan selesai; publikasikan tujuan dengan status akhirnya secara langsung.
         if (s_nav_path.job.internal) {
-            // Auto-park (spec 07.6): no dwell on the internal ride home, settle
-            // straight back to IDLE at Home.
+            // Parkir otomatis: tidak ada dwell pada perjalanan internal ke Home,
+            // langsung kembali ke IDLE di Home.
             publish_state(to, POS_NEXT_NONE, ADAM_STATUS_IDLE);
             s_state = STATE_IDLE;
             ESP_LOGI(TAG, "Auto-park finished, back to IDLE at %c", (int)(to + 'A'));
             return;
         }
 
-        // Dwell on the target node after a normal ride (spec 04).
+        // Lakukan dwell pada node tujuan setelah perjalanan normal.
         ESP_LOGI(TAG, "Normal navigation finished, dwell on %c", (int)(to + 'A'));
         run_dwell(to);
         return;
     }
 
-    // Intermediate arrival remains MOVING while pointing to the next node.
+    // Kedatangan perantara tetap MOVING sambil menunjuk ke node berikutnya.
     publish_state(to, (int)s_nav_path.path[s_step_index], ADAM_STATUS_MOVING);
 
-    // Start the next edge; move_begin_step publishes its [from][to] snapshot.
-    // A failed edge lookup transitions to ERROR directly.
+    // Mulai edge berikutnya; move_begin_step mempublikasikan snapshot [from][to]-nya.
+    // Pencarian edge yang gagal langsung bertransisi ke ERROR.
     if (!move_begin_step()) {
         executor_set_error(s_nav_path.job.req.id, ADAM_ERR_NO_PATH);
         return;
     }
 }
 
-// One IDLE iteration: take a path from the Route Finder and start navigating
+// Satu iterasi IDLE: ambil lintasan dari Route Finder dan mulai navigasi.
 static void idle_tick(void) {
     nav_path_t nav;
     if (!path_resolver_get_nav(&nav)) {
@@ -557,25 +553,24 @@ static void idle_tick(void) {
     }
 
     if (nav.len == 0 || nav.len > NAV_MAX_NODES) {
-        ESP_LOGW(TAG, "Invalid path (len=%d), dropped", (int)nav.len);
+        ESP_LOGW(TAG, "Lintasan tidak valid (len=%d), dibuang", (int)nav.len);
         return;
     }
 
     s_nav_path = nav;
     s_step_index = 1;
-    s_wait_marker_clear = true; // do not detect a node while still on the start node
+    s_wait_marker_clear = true; // node keberangkatan belum ditinggalkan, sehingga deteksi node ditahan.
 
     if (s_nav_path.len == 1) {
         if (s_nav_path.job.internal) {
-            // Auto-park while already on Home (spec 07.6): no dwell, settle
-            // straight back to IDLE.
+            // Parkir otomatis saat sudah berada di Home: tanpa dwell, langsung kembali ke IDLE.
             motor_turn_to_heading(DIR_NORTH);
             publish_state(path_resolver_current(), POS_NEXT_NONE, ADAM_STATUS_IDLE);
             s_state = STATE_IDLE;
-            ESP_LOGI(TAG, "Auto-park: already on Home, back to IDLE");
+            ESP_LOGI(TAG, "Auto-park: already on home, back to IDLE");
             return;
         }
-        // Target = current position: dwell right away, without moving (spec 04)
+        // Tujuan sama dengan posisi saat ini: langsung lakukan dwell tanpa bergerak.
         ESP_LOGI(TAG, "Already on the target node, dwell right away");
         run_dwell(s_nav_path.path[0]);
         return;
@@ -589,17 +584,16 @@ static void idle_tick(void) {
 static void executor_task(void* pvParameters) {
     ESP_LOGI(TAG, "Task Executor ON: PID 100 Hz (Kp=%d, Kd=%d), core 1, prio 3", (int)PID_KP, (int)PID_KD);
 
-    // No status before Task Fetch settled (spec 07.2): IDLE only with a real
-    // graph, ERROR when all 3 attempts failed
+    // Tidak ada status sebelum Task Fetch selesai: IDLE hanya jika graf valid tersedia,
+    // ERROR jika semua 3 percobaan gagal.
     while (!wait_boot_status()) {
         vTaskDelay(pdMS_TO_TICKS(100));
     }
 
     for (;;) {
-        // Spec 07.3.2 - an admin reset is accepted only while IDLE or ERROR; the
-        // MQTT task only raises the flag, and it is consumed here, the point
-        // where the executor owns the navigation state. While serving
-        // (MOVING/DWELL) the flag is dropped without a response.
+        // Reset admin hanya diterima saat IDLE atau ERROR; tugas MQTT hanya menaikkan flag,
+        // dan flag dikonsumsi di sini, yaitu titik saat executor memegang status navigasi.
+        // Saat melayani (MOVING/DWELL), flag diabaikan tanpa respons.
         if (s_reset_pending) {
             s_reset_pending = false;
             if (s_state == STATE_IDLE || s_state == STATE_ERROR) {
@@ -620,16 +614,16 @@ static void executor_task(void* pvParameters) {
             break;
 
         case STATE_DWELL:
-            // Unreachable while dwell_run() blocks the task itself; kept so a
-            // state handed over from another task cannot fall into `default`
-            // and spin without yielding.
+            // Tidak tercapai saat dwell_run() memblokir tugas itu sendiri; dipertahankan agar
+            // status yang diserahkan dari tugas lain tidak jatuh ke `default`
+            // dan berputar tanpa yield.
             motor_halt();
             vTaskDelay(pdMS_TO_TICKS(50));
             break;
 
         case STATE_ERROR:
-            // The robot stays where it is and waits for the admin (spec 07.2);
-            // the reset flag consumed above is the only way out (spec 07.3.2).
+            // robot tetap di tempat dan menunggu admin;
+            // flag reset yang dikonsumsi di atas adalah satu-satunya jalan keluar.
             motor_halt();
             vTaskDelay(pdMS_TO_TICKS(200));
             break;

@@ -3,30 +3,30 @@
 
 #include "esp_err.h"
 
-// Dwell duration on the target node (spec 04: 15 seconds)
+// Durasi dwell pada node tujuan (15 detik).
 #define DWELL_TIME_MS 15000
-// Hard cap for the whole stop (spec 04): the hand IR may reset the 15 s timer,
-// but never beyond this total. Keeps one stop short and fair (queue is FIFO)
-// and makes sure the robot can never be locked inside DWELL forever.
+// Batas keras untuk seluruh durasi dwell: sensor IR tangan dapat mengatur ulang timer 15 detik,
+// tetapi tidak melewati total ini. Batas ini menjaga durasi dwell tetap wajar (queue FIFO)
+// dan memastikan robot tidak terkunci dalam status DWELL selamanya.
 #define DWELL_TOTAL_MAX_MS 60000
-// Trash lid servo angles
+// Sudut servo tutup tempat sampah
 #define DWELL_SERVO_OPEN_DEG 90
 #define DWELL_SERVO_CLOSE_DEG 0
 
-// Initialize the lid servo LEDC timer and channel, then close the lid
-// @return ESP_OK on success
+// Menginisialisasi timer dan kanal LEDC servo tutup, lalu menutup tutup.
+// @return ESP_OK jika berhasil.
 esp_err_t dwell_init(void);
 
-// Close the trash lid now (spec 07.3: the lid must be closed whenever the
-// robot enters ERROR). Callable outside dwell_run(), e.g. from Task Executor
-// error handling or from another task.
+// Menutup tutup tempat sampah (tutup harus tertutup saat robot masuk ERROR).
+// Dapat dipanggil di luar dwell_run(), misalnya dari penanganan error Task Executor
+// atau dari tugas lain.
 void dwell_close_lid(void);
 
-// Dwell procedure on the target node (spec 04, blocking):
-// 1) open the lid with the servo, 2) run the dwell timer and reset it
-// while the hand IR sensor at the trash opening detects a hand,
-// 3) close the lid again.
-// Called from Task Executor while the robot is standing on the node.
+// Prosedur dwell pada node tujuan (memblokir):
+// 1) buka tutup dengan servo, 2) jalankan timer dwell dan atur ulang
+// selama sensor IR tangan di bukaan tempat sampah mendeteksi tangan,
+// 3) tutup tutup kembali.
+// Dipanggil dari Task Executor saat robot sedang berdiri di node.
 void dwell_run(void);
 
-#endif // SRC_DWELL_H
+#endif

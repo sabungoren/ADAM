@@ -16,7 +16,7 @@
 
 static const char* TAG = "dwell";
 
-// Trash lid servo (calibration: 500-2400 us)
+// Servo tutup tempat sampah (kalibrasi: 500-2400 us)
 #define DWELL_SERVO_PIN 23
 #define DWELL_SERVO_FREQ_HZ 50
 #define DWELL_SERVO_RESOLUTION 14
@@ -26,15 +26,15 @@ static const char* TAG = "dwell";
 #define DWELL_SERVO_LEDC_TIMER LEDC_TIMER_1
 #define DWELL_SERVO_LEDC_CHANNEL LEDC_CHANNEL_2
 
-// Sampling period of the hand IR sensor during the dwell
+// Periode sampling sensor IR tangan selama dwell
 #define DWELL_SAMPLE_MS 200
 
-// Monotonic time in milliseconds
+// Waktu monotonik dalam milidetik
 static inline int64_t dwell_now_ms(void) {
     return esp_timer_get_time() / 1000;
 }
 
-// Set the lid servo angle, 0 to 180 degrees (pulse width 500-2400 us)
+// Mengatur sudut servo tutup, 0 sampai 180 derajat (lebar pulsa 500-2400 us)
 static void servo_set_angle(int deg) {
     if (deg < 0) {
         deg = 0;
@@ -45,7 +45,7 @@ static void servo_set_angle(int deg) {
 
     uint32_t us =
         DWELL_SERVO_MIN_US + ((uint32_t)((DWELL_SERVO_MAX_US - DWELL_SERVO_MIN_US) * deg) / DWELL_SERVO_RANGE_DEG);
-    // 50 Hz means a 20000 us period; duty is the pulse width inside it
+    // 50 Hz berarti periode 20000 us; duty adalah lebar pulsa di dalam periode tersebut.
     uint32_t duty = (uint32_t)(((uint64_t)us * (1U << DWELL_SERVO_RESOLUTION)) / 20000U);
 
     ledc_set_duty(LEDC_LOW_SPEED_MODE, DWELL_SERVO_LEDC_CHANNEL, duty);
@@ -53,7 +53,7 @@ static void servo_set_angle(int deg) {
 }
 
 esp_err_t dwell_init(void) {
-    // Dedicated LEDC timer for the lid servo
+    // Timer LEDC khusus untuk servo tutup.
     const ledc_timer_config_t timer = {
         .speed_mode = LEDC_LOW_SPEED_MODE,
         .timer_num = DWELL_SERVO_LEDC_TIMER,
@@ -88,7 +88,7 @@ void dwell_run(void) {
     ESP_LOGI(TAG, "Opening lid");
     servo_set_angle(DWELL_SERVO_OPEN_DEG);
 
-    // Arrival notification: 2 short beeps
+    // Notifikasi kedatangan: 2 bunyi bip pendek.
     sensors_beep(80);
     vTaskDelay(pdMS_TO_TICKS(50));
     sensors_beep(80);
@@ -97,9 +97,9 @@ void dwell_run(void) {
     int64_t total_start = dwell_start;
     bool capped = false;
 
-    // Dwell loop: 15 second timer, reset while the hand IR sees a hand (spec 04).
-    // DWELL_TOTAL_MAX_MS caps the entire stop, so a hand that never leaves the
-    // opening cannot hold the node forever (spec 04: robot like an elevator).
+    // Loop dwell: timer 15 detik, diatur ulang selama sensor IR tangan mendeteksi tangan.
+    // DWELL_TOTAL_MAX_MS membatasi seluruh durasi dwell, sehingga tangan yang tidak pernah
+    // meninggalkan bukaan tidak dapat menahan node selamanya.
     while (dwell_now_ms() - dwell_start < DWELL_TIME_MS) {
         if (dwell_now_ms() - total_start >= DWELL_TOTAL_MAX_MS) {
             capped = true;
@@ -120,7 +120,7 @@ void dwell_run(void) {
     }
     servo_set_angle(DWELL_SERVO_CLOSE_DEG);
 
-    // Dwell finished notification. The caller (Task Executor) republishes the
-    // trash capacity right after this returns, once the lid is closed again.
+    // Notifikasi dwell selesai. Pemanggil (Task Executor) mempublikasikan ulang
+    // kapasitas sampah tepat setelah fungsi ini kembali, saat tutup sudah tertutup kembali.
     sensors_beep(120);
 }

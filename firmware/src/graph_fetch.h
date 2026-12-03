@@ -4,20 +4,20 @@
 #include "esp_err.h"
 #include <stdbool.h>
 
-// Start the one-shot Task Fetch at boot (spec 07.1). Returns once the task is
-// created, not once the fetch settled - use graph_fetch_success() for that.
-// @return ESP_OK on success
+// Memulai Task Fetch satu kali saat boot. Fungsi ini kembali setelah tugas dibuat,
+// bukan setelah pengambilan selesai; gunakan graph_fetch_success() untuk menunggu hasilnya.
+// @return ESP_OK jika berhasil.
 esp_err_t graph_fetch_init(void);
 
-// Admin reset (spec 07.3.2): run the fetch again in a fresh Task Fetch and
-// block until it settled. The fetch needs ~8 KB for the TLS handshake, so it
-// never runs on the caller's stack.
-// @return true when a graph was installed
+// Reset admin: jalankan pengambilan lagi di Task Fetch baru dan
+// blokir sampai selesai. Pengambilan membutuhkan ~8 KB untuk handshake TLS, sehingga
+// tidak pernah berjalan di stack pemanggil.
+// @return true jika graf berhasil dipasang.
 bool graph_fetch_rerun(void);
 
-// Block until the fetch settled (success, WiFi timeout or all 3 attempts),
-// so a caller must not hold a lock it needs on the fetch path.
-// @return true when the last fetch installed a graph
+// Blokir sampai pengambilan selesai (berhasil, timeout WiFi, atau 3 percobaan habis),
+// sehingga pemanggil tidak boleh menahan lock yang dibutuhkan jalur pengambilan.
+// @return true jika pengambilan terakhir memasang graf.
 bool graph_fetch_success(void);
 
-#endif // SRC_GRAPH_FETCH_H
+#endif
