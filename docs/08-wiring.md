@@ -237,7 +237,7 @@ ESP32 3V3 ──[R 10k]──┬──► ESP32 GPIO16
                      └──► TCS3200 OUT
 ```
 
-TCS3200 dipasang di atas garis hitam dan menjadi detektor utama node: di atas garis biasa sensor melihat hitam (pulsa panjang), sedangkan pada color marker sensor melihat warna terang (pulsa pendek). VCC 3.3V agar output aman untuk ESP32.
+TCS3200 dipasang di atas garis hitam dan menjadi detektor utama node: di atas garis biasa sensor melihat hitam (pulsa panjang), sedangkan pada color marker sensor melihat warna terang (pulsa pendek). VCC 3.3V agar output aman untuk ESP32. Pengukuran nyata dengan skala 20%: garis hitam 1480..1790 µs, marker putih 250..300 µs, sehingga ambang `SENSORS_TCS_BRIGHT_PULSE_US` (700 µs) berada di tengah. Warna marker bebas asalkan lebih terang daripada garis hitam.
 
 ### Ultrasonik HC-SR04
 

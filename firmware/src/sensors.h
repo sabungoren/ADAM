@@ -27,6 +27,13 @@
 #define SENSORS_PIN_TCS_S3 17
 #define SENSORS_PIN_TCS_OUT 16
 
+// Lebar pulsa LOW (us) yang dianggap penanda terang; garis hitam lebih panjang.
+// Kalibrasi di lapangan (skala 20%): garis hitam ~1480..1790 us, marker putih
+// ~250..300 us. Ambang 700 us memberi margin sekitar 2x ke kedua sisi.
+#define SENSORS_TCS_BRIGHT_PULSE_US 700
+// Batas ukur per kanal (us): nilai ini berarti tidak ada pulsa yang selesai.
+#define SENSORS_TCS_PULSE_TIMEOUT_US 2000
+
 // Sensor ultrasonik HC-SR04 (kapasitas sampah di dalam tempat sampah).
 #define SENSORS_PIN_US_TRIG 4
 #define SENSORS_PIN_US_ECHO 15
@@ -61,6 +68,12 @@ void sensors_read_line(int line[SENSORS_LINE_COUNT]);
 // cukup terang.
 // @return false pada garis hitam atau permukaan kosong.
 bool sensors_is_color_marker_present(void);
+
+// Ukur lebar pulsa LOW TCS3200 pada tiap kanal warna (us).
+// Nilai SENSORS_TCS_PULSE_TIMEOUT_US berarti kanal tersebut tidak memberi sinyal.
+// @param r_us, g_us, b_us kanal merah, hijau, biru (boleh NULL bila tidak perlu).
+// @return false bila pemilihan kanal warna gagal.
+bool sensors_measure_color_pulse_us(uint32_t* r_us, uint32_t* g_us, uint32_t* b_us);
 
 // @return jarak ultrasonik dalam cm (timeout mengembalikan jangkauan maksimum sensor).
 float sensors_get_ultrasonic_distance_cm(void);

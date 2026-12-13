@@ -23,14 +23,6 @@ static const char* TAG = "sensors";
 // env debug / debug-sensor-mock). Build rilis bawaan membaca sensor nyata.
 #ifndef ADAM_SENSOR_MOCK
 
-// Aturan pembacaan TCS3200: penanda terang menghasilkan pulsa pendek (LOW < 150 us
-// dengan skala 20%) sedangkan garis hitam menghasilkan pulsa panjang.
-#    define TCS_BRIGHT_PULSE_US 150
-// Batas pengukuran per kanal. Penanda hanya dikenali jika pulsa < 150 us, jadi
-// tidak perlu menunggu 20 ms penuh: 2 ms sudah cukup untuk memastikan pulsa
-// bukan penanda, sekaligus memangkas waktu blokir loop PID dari ~60 ms menjadi
-// maksimal ~6 ms per pembacaan tiga kanal.
-#    define TCS_PULSE_TIMEOUT_US 2000
 // Jarak maksimum HC-SR04, juga digunakan sebagai nilai timeout (cm).
 #    define SENSORS_US_TIMEOUT_CM 400.0f
 // Jarak minimum HC-SR04 yang dapat dibaca (cm).
@@ -39,6 +31,12 @@ static const char* TAG = "sensors";
 #    define SENSORS_US_CM_PER_US 0.0343f
 // Skala pembagi tegangan baterai ADC1_CH0 (GPIO36), 0-4095.
 #    define SENSORS_ADC_MAX 4095
+
+// Aturan pembacaan TCS3200: penanda terang menghasilkan pulsa pendek
+// (SENSORS_TCS_BRIGHT_PULSE_US) sedangkan garis hitam menghasilkan pulsa panjang.
+// Batas pengukuran per kanal (SENSORS_TCS_PULSE_TIMEOUT_US) dipendekkan agar
+// pembacaan tiga kanal tidak memblokir loop PID terlalu lama: timeout sudah
+// membuktikan pulsa bukan penanda, jadi 2 ms per kanal lebih dari cukup.
 
 static adc_oneshot_unit_handle_t s_battery_adc = NULL;
 
@@ -55,7 +53,7 @@ static esp_err_t tcs_set_channel(int s2, int s3) {
 // Polling setiap 1 us dengan esp_timer (dipanggil berkala oleh executor untuk
 // mengambil sampel penanda warna node).
 static uint32_t tcs_measure_pulse_low_us(void) {
-    const int64_t deadline = TCS_PULSE_TIMEOUT_US;
+    const int64_t deadline = SENSORS_TCS_PULSE_TIMEOUT_US;
     int64_t start;
 
     // Tunggu pin menjadi HIGH terlebih dahulu agar pengukuran dimulai pada tepi turun.
@@ -146,9 +144,9 @@ void sensors_read_line(int line[SENSORS_LINE_COUNT]) {
     }
 }
 
-// Mendeteksi penanda warna pada node. Merah = S2 low/S3 low,
+// Pilih kanal warna lalu ukur lebar pulsa LOW TCS3200. Merah = S2 low/S3 low,
 // Hijau = S2 high/S3 high, Biru = S2 low/S3 high.
-bool sensors_is_color_marker_present(void) {
+bool sensors_measure_color_pulse_us(uint32_t* r_us, uint32_t* g_us, uint32_t* b_us) {
     uint32_t r;
     uint32_t g;
     uint32_t b;
@@ -168,14 +166,39 @@ bool sensors_is_color_marker_present(void) {
     }
     b = tcs_measure_pulse_low_us();
 
-    // Semua kanal timeout (pulsa lebih panjang dari 20 ms) = tidak ada sinyal sama sekali.
-    bool any_signal = (r < TCS_PULSE_TIMEOUT_US) || (g < TCS_PULSE_TIMEOUT_US) || (b < TCS_PULSE_TIMEOUT_US);
+    if (r_us != NULL) {
+        *r_us = r;
+    }
+    if (g_us != NULL) {
+        *g_us = g;
+    }
+    if (b_us != NULL) {
+        *b_us = b;
+    }
+    return true;
+}
+
+// Mendeteksi penanda warna pada node: cukup bila satu kanal terang, sedangkan
+// garis hitam membuat semua kanal panjang dan permukaan mati membuat timeout.
+bool sensors_is_color_marker_present(void) {
+    uint32_t r;
+    uint32_t g;
+    uint32_t b;
+
+    if (!sensors_measure_color_pulse_us(&r, &g, &b)) {
+        return false;
+    }
+
+    // Semua kanal timeout (pulsa lebih panjang dari batas ukur) = tidak ada sinyal sama sekali.
+    bool any_signal = (r < SENSORS_TCS_PULSE_TIMEOUT_US) || (g < SENSORS_TCS_PULSE_TIMEOUT_US) ||
+                      (b < SENSORS_TCS_PULSE_TIMEOUT_US);
     if (!any_signal) {
         return false;
     }
 
-    // Penanda terang: salah satu kanal menghasilkan pulsa pendek (< 150 us).
-    return (r < TCS_BRIGHT_PULSE_US) || (g < TCS_BRIGHT_PULSE_US) || (b < TCS_BRIGHT_PULSE_US);
+    // Penanda terang: salah satu kanal menghasilkan pulsa pendek.
+    return (r < SENSORS_TCS_BRIGHT_PULSE_US) || (g < SENSORS_TCS_BRIGHT_PULSE_US) ||
+           (b < SENSORS_TCS_BRIGHT_PULSE_US);
 }
 
 float sensors_get_ultrasonic_distance_cm(void) {
@@ -435,6 +458,21 @@ void sensors_read_line(int line[SENSORS_LINE_COUNT]) {
 
 bool sensors_is_color_marker_present(void) {
     return s_mock_state.color_detected;
+}
+
+bool sensors_measure_color_pulse_us(uint32_t* r_us, uint32_t* g_us, uint32_t* b_us) {
+    // Mock: penanda menyala memberi pulsa pendek, selain itu dianggap tidak ada sinyal.
+    const uint32_t pulse = s_mock_state.color_detected ? 100 : SENSORS_TCS_PULSE_TIMEOUT_US;
+    if (r_us != NULL) {
+        *r_us = pulse;
+    }
+    if (g_us != NULL) {
+        *g_us = pulse;
+    }
+    if (b_us != NULL) {
+        *b_us = pulse;
+    }
+    return true;
 }
 
 float sensors_get_ultrasonic_distance_cm(void) {
