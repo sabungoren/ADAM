@@ -30,6 +30,11 @@ static const char* TAG = "control_demo";
 
 #define DEMO_LINE_MAX 128
 #define DEMO_SPEED_DEFAULT 160
+// 'ikut' berhenti di node kedua: node pertama dibelok kiri, node kedua tujuan akhir.
+#define DEMO_NODE_STOP 2
+// Masa tenggang (ms) menilai garis hilang sesudah belok di node: sensor masih
+// di atas patch marker (lantai putih) sampai robot keluar ke garis berikutnya.
+#define DEMO_TURN_GRACE_MS 1000
 
 // Gerakan maju/mundur dihentikan otomatis oleh timer satu kali, sehingga
 // console tetap bisa menerima "stop" kapan saja.
@@ -69,7 +74,7 @@ static void print_help(void) {
     ESP_LOGI(TAG, "Perintah (duty 0..%d, waktu dalam ms):", MOTOR_SPEED_MAX);
     ESP_LOGI(TAG, "  maju <ms> [duty] | mundur <ms> [duty]  - jalan, lalu auto-stop");
     ESP_LOGI(TAG, "  kiri | kanan | balik                  - belok relatif (memakai kalibrasi motor.c)");
-    ESP_LOGI(TAG, "  ikut [durasi_ms]                      - ikuti garis, lalu belok kiri di node");
+    ESP_LOGI(TAG, "  ikut [durasi_ms]                      - ikuti garis: belok kiri di node 1, berhenti di node 2");
     ESP_LOGI(TAG, "  stop | status | heading | speed <duty> | io");
     ESP_LOGI(TAG, "  cal [s90|su|t90|tu|pre|post|approach] <nilai> | cal reset | cal");
     ESP_LOGI(TAG, "  servo [open|close|test|pin|<0-%d>]      - servo: open=%d, close=%d, test=sweep, pin=ukur pulsa",
@@ -160,10 +165,33 @@ static void do_turn(const char* name, int steps) {
     ESP_LOGI(TAG, "Heading sekarang: %s", STR_DIR[motor_get_heading()]);
 }
 
-// Mengikuti garis, lalu berhenti dan belok kiri 90 derajat saat node
-// terdeteksi. Line follower dan deteksi node memakai modul bersama dengan
-// executor (line_follow.h, node_detector.h). Jendela approach dari kalibrasi
-// ikut dipakai sebelum robot berhenti.
+// Aksi saat satu node tercapai: hitung node, berhenti bila itu node terakhir,
+// selain itu belok kiri lalu siapkan deteksi node berikutnya. Penanda node masih
+// berada di bawah robot setelah belok, jadi latch anti-kedatangan-palsu dan
+// penjejak garis di-reset agar node yang sama tidak dilaporkan dua kali.
+// @return true bila tugas ikuti garis harus selesai.
+static bool advance_one_node(line_follower_t* follower, node_detector_t* detector, int* nodes_reached,
+                             int64_t* grace_until_ms) {
+    motor_halt();
+    (*nodes_reached)++;
+    if (*nodes_reached >= DEMO_NODE_STOP) {
+        ESP_LOGI(TAG, "Node ke-%d tercapai: berhenti di sini", *nodes_reached);
+        return true;
+    }
+
+    ESP_LOGI(TAG, "Node ke-%d: belok kiri 90 derajat, lanjut ke node berikutnya", *nodes_reached);
+    do_turn("KIRI", -1);
+    *grace_until_ms = now_ms() + DEMO_TURN_GRACE_MS;
+    line_follower_reset(follower);
+    node_detector_reset(detector);
+    return false;
+}
+
+// Mengikuti garis melewati dua node: node pertama dibelok kiri 90 derajat lalu
+// robot melanjutkan sampai node kedua dan berhenti di sana. Line follower dan
+// deteksi node memakai modul bersama dengan executor (line_follow.h,
+// node_detector.h); jendela approach dari kalibrasi ikut tetap dipakai sebelum
+// robot berhenti di tiap node.
 static void line_follow_task(void* arg) {
     (void)arg;
     const int64_t stop_at = s_line_duration_ms > 0 ? now_ms() + s_line_duration_ms : 0;
@@ -171,9 +199,11 @@ static void line_follow_task(void* arg) {
     line_follower_reset(&follower);
     node_detector_t detector;
     node_detector_reset(&detector);
+    int nodes_reached = 0;
+    int64_t grace_until_ms = 0;
 
-    ESP_LOGI(TAG, "Mulai ikuti garis%s; berhenti & belok kiri saat node terdeteksi",
-             s_line_duration_ms > 0 ? " (dengan batas waktu)" : "");
+    ESP_LOGI(TAG, "Mulai ikuti garis%s; belok kiri di node pertama, berhenti di node ke-%d",
+             s_line_duration_ms > 0 ? " (dengan batas waktu)" : "", DEMO_NODE_STOP);
 
     while (s_line_follow) {
         int line[SENSORS_LINE_COUNT];
@@ -189,15 +219,16 @@ static void line_follow_task(void* arg) {
 
         // Garis hilang: beri kelonggaran selama jendela approach. Di ujung garis
         // bertanda (node), garis memang berhenti; kalau penanda tetap tidak
-        // terbaca, ujung garis diperlakukan sebagai node agar demo tetap belok
-        // kiri, bukan berhenti sebagai error.
+        // terbaca, ujung garis diperlakukan sebagai node. Penilaian ditahan
+        // selama masa tenggang sesudah belok karena sensor masih di atas patch
+        // marker sampai robot keluar ke garis berikutnya.
         const int64_t limit_ms = line_lost_limit_ms(detector.approaching, cal.node_approach_ms);
-        if (line_follower_line_lost(&follower, pattern != 0, now, limit_ms)) {
-            motor_halt();
-            ESP_LOGW(TAG, "Garis hilang: ujung garis dianggap node, belok kiri");
-            do_turn("KIRI", -1);
-            s_line_follow = false;
-            break;
+        if (now >= grace_until_ms && line_follower_line_lost(&follower, pattern != 0, now, limit_ms)) {
+            ESP_LOGW(TAG, "Garis hilang: ujung garis dianggap node");
+            if (advance_one_node(&follower, &detector, &nodes_reached, &grace_until_ms)) {
+                break;
+            }
+            continue;
         }
 
         // PID line follower dari modul bersama.
@@ -218,11 +249,10 @@ static void line_follow_task(void* arg) {
         }
 
         if (arrived) {
-            motor_halt();
-            ESP_LOGI(TAG, "Node tercapai: belok kiri 90 derajat");
-            do_turn("KIRI", -1);
-            s_line_follow = false;
-            break;
+            if (advance_one_node(&follower, &detector, &nodes_reached, &grace_until_ms)) {
+                break;
+            }
+            continue;
         }
 
         if (stop_at > 0 && now >= stop_at) {

@@ -166,7 +166,7 @@ Semua environment mewarisi pengaturan dari bagian `[env]` di `platformio.ini`. F
 | `debug` | debug | `ADAM_GRAPH_FALLBACK_DUMMY`, `ADAM_SENSOR_MOCK` | Semua sensor disimulasikan dan graf memakai dummy jika fetch gagal. Tetap memakai WiFi dan MQTT asli. |
 | `debug-graph-dummy` | debug | `ADAM_GRAPH_FALLBACK_DUMMY` | Hardware asli, tetapi graf dummy dipakai jika WiFi/fetch gagal. |
 | `debug-sensor-mock` | debug | `ADAM_SENSOR_MOCK` | Sensor disimulasikan; graf tetap diunduh dari gateway. Cocok untuk menguji navigasi tanpa hardware sensor. |
-| `control-demo` | debug | `ADAM_CONTROL_DEMO` | Console interaktif lewat serial untuk motor L298N, servo tutup tempat sampah, dan pembacaan sensor. Motor diam dan servo tertutup sampai ada perintah; belok memakai `motor_turn_to_heading()` dan kalibrasi `motor.c`. Bisa mengikuti garis lalu berhenti dan belok kiri di node (`ikut`). Tanpa WiFi, MQTT, dan navigasi. |
+| `control-demo` | debug | `ADAM_CONTROL_DEMO` | Console interaktif lewat serial untuk motor L298N, servo tutup tempat sampah, dan pembacaan sensor. Motor diam dan servo tertutup sampai ada perintah; belok memakai `motor_turn_to_heading()` dan kalibrasi `motor.c`. Bisa mengikuti garis: belok kiri di node pertama lalu berhenti di node kedua (`ikut`). Tanpa WiFi, MQTT, dan navigasi. |
 
 Contoh build dan upload:
 
@@ -193,7 +193,7 @@ Saat boot, motor **tidak bergerak** dan servo **tertutup**. Semua aksi dikirim s
 | `help` | Daftar perintah. |
 | `maju <ms> [duty]` / `mundur <ms> [duty]` | Jalan selama `<ms>` lalu berhenti otomatis; duty default 160. Contoh: `maju 100 180`. |
 | `kiri` / `kanan` / `balik` | Perintah belok utama: kiri 90°, kanan 90°, balik 180°. Memakai `motor_turn_to_heading()` dan kalibrasi `motor.c`. |
-| `ikut [durasi_ms]` | Ikuti garis dengan PID yang sama seperti executor. Saat node terdeteksi (penanda warna TCS3200 atau cabang), robot menunggu `approach`, berhenti, lalu belok kiri 90°. Jika garis berakhir dan penanda tidak terbaca, ujung garis dianggap node sehingga robot tetap belok kiri (bukan error). Tanpa argumen berjalan sampai node atau `stop`; dengan argumen berhenti otomatis setelah `<durasi_ms>`. |
+| `ikut [durasi_ms]` | Ikuti garis dengan PID yang sama seperti executor. Saat node pertama terdeteksi (penanda warna TCS3200 atau cabang), robot menunggu `approach`, berhenti, lalu belok kiri 90° dan melanjutkan ke node berikutnya; di **node kedua** robot berhenti tanpa belok. Jika garis berakhir dan penanda tidak terbaca, ujung garis dianggap node sehingga robot tetap memakai hitungan node yang sama (bukan error). Sesudah belok, penilaian garis hilang ditahan `DEMO_TURN_GRACE_MS` (1000 ms) karena sensor masih di atas patch marker. Tanpa argumen berjalan sampai node kedua atau `stop`; dengan argumen berhenti otomatis setelah `<durasi_ms>`. |
 | `stop` | Hentikan motor dan batalkan auto-stop. |
 | `status` / `heading` | Lihat keadaan motor dan arah hadap (`DIR_NORTH`, dll). |
 | `speed <duty>` | Ubah duty default untuk `maju`/`mundur`. |
