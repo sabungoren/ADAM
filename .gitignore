@@ -30,3 +30,6 @@ build/
 *.dll
 *.so
 *.dylib
+
+# Tool output (graphify)
+graphify-out/

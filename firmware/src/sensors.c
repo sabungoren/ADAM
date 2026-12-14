@@ -32,11 +32,14 @@ static const char* TAG = "sensors";
 // Skala pembagi tegangan baterai ADC1_CH0 (GPIO36), 0-4095.
 #    define SENSORS_ADC_MAX 4095
 
-// Aturan pembacaan TCS3200: penanda terang menghasilkan pulsa pendek
-// (SENSORS_TCS_BRIGHT_PULSE_US) sedangkan garis hitam menghasilkan pulsa panjang.
-// Batas pengukuran per kanal (SENSORS_TCS_PULSE_TIMEOUT_US) dipendekkan agar
-// pembacaan tiga kanal tidak memblokir loop PID terlalu lama: timeout sudah
-// membuktikan pulsa bukan penanda, jadi 2 ms per kanal lebih dari cukup.
+// Aturan pembacaan TCS3200: marker hijau menghasilkan pulsa G pendek sedangkan
+// R dan B panjang, garis hitam menghasilkan ketiganya panjang, dan lantai putih
+// membuat ketiganya pendek. Deteksi marker memakai SENSORS_TCS_GREEN_MAX_US
+// untuk G dan SENSORS_TCS_GREEN_RATIO untuk dominansi R/B. Batas pengukuran
+// per kanal dipendekkan agar pembacaan tidak memblokir loop PID terlalu lama:
+// deteksi marker memakai SENSORS_TCS_MARKER_TIMEOUT_US (1 ms per kanal, sudah
+// pasti bukan G terang), sedangkan pembacaan diagnostik memakai
+// SENSORS_TCS_PULSE_TIMEOUT_US.
 
 static adc_oneshot_unit_handle_t s_battery_adc = NULL;
 
@@ -52,8 +55,10 @@ static esp_err_t tcs_set_channel(int s2, int s3) {
 // Lebar pulsa LOW (us) pada TCS_OUT, setara pulseIn(pin, LOW, timeout).
 // Polling setiap 1 us dengan esp_timer (dipanggil berkala oleh executor untuk
 // mengambil sampel penanda warna node).
-static uint32_t tcs_measure_pulse_low_us(void) {
-    const int64_t deadline = SENSORS_TCS_PULSE_TIMEOUT_US;
+// @param deadline_us batas ukur; nilai ini dikembalikan bila pulsa tidak
+//        selesai dalam batas tersebut.
+static uint32_t tcs_measure_pulse_low_us(uint32_t deadline_us) {
+    const int64_t deadline = deadline_us;
     int64_t start;
 
     // Tunggu pin menjadi HIGH terlebih dahulu agar pengukuran dimulai pada tepi turun.
@@ -144,61 +149,63 @@ void sensors_read_line(int line[SENSORS_LINE_COUNT]) {
     }
 }
 
-// Pilih kanal warna lalu ukur lebar pulsa LOW TCS3200. Merah = S2 low/S3 low,
-// Hijau = S2 high/S3 high, Biru = S2 low/S3 high.
-bool sensors_measure_color_pulse_us(uint32_t* r_us, uint32_t* g_us, uint32_t* b_us) {
-    uint32_t r;
-    uint32_t g;
-    uint32_t b;
-
-    if (tcs_set_channel(0, 0) != ESP_OK) {
+// Mendeteksi marker hijau pada node. Kanal G diukur lebih dulu: bila G tidak
+// terang, permukaan pasti bukan hijau dan pengukuran langsung berhenti (~1,5 ms
+// di garis hitam). Bila G terang, R dan B harus lebih panjang dari
+// SENSORS_TCS_GREEN_RATIO x G. Pulsa yang melewati batas ukur dikembalikan
+// sebagai SENSORS_TCS_MARKER_TIMEOUT_US (1000 us), yang otomatis lolos ambang
+// dominansi karena G < 900 us.
+bool sensors_is_color_marker_present(void) {
+    if (tcs_set_channel(1, 1) != ESP_OK) { // hijau
         return false;
     }
-    r = tcs_measure_pulse_low_us();
-
-    if (tcs_set_channel(1, 1) != ESP_OK) {
+    const uint32_t g = tcs_measure_pulse_low_us(SENSORS_TCS_MARKER_TIMEOUT_US);
+    if (g >= SENSORS_TCS_GREEN_MAX_US) {
         return false;
     }
-    g = tcs_measure_pulse_low_us();
 
-    if (tcs_set_channel(0, 1) != ESP_OK) {
+    if (tcs_set_channel(0, 0) != ESP_OK) { // merah
         return false;
     }
-    b = tcs_measure_pulse_low_us();
+    const uint32_t r = tcs_measure_pulse_low_us(SENSORS_TCS_MARKER_TIMEOUT_US);
+    if ((float)r <= SENSORS_TCS_GREEN_RATIO * (float)g) {
+        return false;
+    }
 
-    if (r_us != NULL) {
-        *r_us = r;
+    if (tcs_set_channel(0, 1) != ESP_OK) { // biru
+        return false;
     }
-    if (g_us != NULL) {
-        *g_us = g;
-    }
-    if (b_us != NULL) {
-        *b_us = b;
-    }
-    return true;
+    const uint32_t b = tcs_measure_pulse_low_us(SENSORS_TCS_MARKER_TIMEOUT_US);
+    return (float)b > SENSORS_TCS_GREEN_RATIO * (float)g;
 }
 
-// Mendeteksi penanda warna pada node: cukup bila satu kanal terang, sedangkan
-// garis hitam membuat semua kanal panjang dan permukaan mati membuat timeout.
-bool sensors_is_color_marker_present(void) {
-    uint32_t r;
-    uint32_t g;
-    uint32_t b;
-
-    if (!sensors_measure_color_pulse_us(&r, &g, &b)) {
+// Baca R/G/B mentah untuk diagnosa dan pengukuran L_eff. Memakai batas ukur
+// penuh (2 ms/kanal) supaya nilai pada garis hitam pun terbaca, sehingga
+// perintah console 'marker' menampilkan angka nyata.
+bool sensors_read_marker(sensors_marker_sample_t* out) {
+    if (tcs_set_channel(0, 0) != ESP_OK) { // merah
         return false;
     }
+    const uint32_t r = tcs_measure_pulse_low_us(SENSORS_TCS_PULSE_TIMEOUT_US);
 
-    // Semua kanal timeout (pulsa lebih panjang dari batas ukur) = tidak ada sinyal sama sekali.
-    bool any_signal = (r < SENSORS_TCS_PULSE_TIMEOUT_US) || (g < SENSORS_TCS_PULSE_TIMEOUT_US) ||
-                      (b < SENSORS_TCS_PULSE_TIMEOUT_US);
-    if (!any_signal) {
+    if (tcs_set_channel(1, 1) != ESP_OK) { // hijau
         return false;
     }
+    const uint32_t g = tcs_measure_pulse_low_us(SENSORS_TCS_PULSE_TIMEOUT_US);
 
-    // Penanda terang: salah satu kanal menghasilkan pulsa pendek.
-    return (r < SENSORS_TCS_BRIGHT_PULSE_US) || (g < SENSORS_TCS_BRIGHT_PULSE_US) ||
-           (b < SENSORS_TCS_BRIGHT_PULSE_US);
+    if (tcs_set_channel(0, 1) != ESP_OK) { // biru
+        return false;
+    }
+    const uint32_t b = tcs_measure_pulse_low_us(SENSORS_TCS_PULSE_TIMEOUT_US);
+
+    if (out != NULL) {
+        out->r_us = r;
+        out->g_us = g;
+        out->b_us = b;
+        out->green = (g < SENSORS_TCS_GREEN_MAX_US) && ((float)r > SENSORS_TCS_GREEN_RATIO * (float)g) &&
+                     ((float)b > SENSORS_TCS_GREEN_RATIO * (float)g);
+    }
+    return true;
 }
 
 float sensors_get_ultrasonic_distance_cm(void) {
@@ -312,7 +319,7 @@ void sensors_beep(int ms) {
 
 #    define MOCK_TICK_MS 100
 #    define MOCK_TICKS_PER_WEIGHT 4   // 4 x 100 ms per satuan bobot (63 -> 25,2 s).
-#    define MOCK_NODE_TICKS 6         // Jendela node 600 ms: cukup untuk 2 sampel penanda berjarak 100 ms.
+#    define MOCK_NODE_TICKS 6         // Jendela node 600 ms: jauh lebih panjang dari debounce penanda.
 #    define MOCK_HAND_PERIOD_TICKS 50 // 5 s tangan ada, lalu 5 s menjauh.
 #    define MOCK_TRASH_START_PERCENT 40
 #    define MOCK_TRASH_STEP_TICKS 50 // +1% setiap 5 s.
@@ -401,8 +408,8 @@ static void sensor_mock_task(void* pvParameters) {
                 // Interval edge: hanya sensor tengah yang melihat garis. Interval node
                 // (tick terakhir): pola mencerminkan graph pada node kedatangan dan penanda
                 // warna menyala pada jendela yang sama persis. Tulis penanda terlebih dahulu:
-                // executor mengambil sampelnya pada tick pertama jendela node, sehingga tidak
-                // boleh melihat pola cabang sebelum flag warna disetel.
+                // penanda adalah satu-satunya pemicu deteksi node, jadi executor tidak boleh
+                // mengambil sampel jendela node sebelum flag warna disetel.
                 s_mock_state.color_detected = node_window;
                 s_mock_state.line[0] = 0;
                 s_mock_state.line[1] = 1;
@@ -460,17 +467,15 @@ bool sensors_is_color_marker_present(void) {
     return s_mock_state.color_detected;
 }
 
-bool sensors_measure_color_pulse_us(uint32_t* r_us, uint32_t* g_us, uint32_t* b_us) {
-    // Mock: penanda menyala memberi pulsa pendek, selain itu dianggap tidak ada sinyal.
-    const uint32_t pulse = s_mock_state.color_detected ? 100 : SENSORS_TCS_PULSE_TIMEOUT_US;
-    if (r_us != NULL) {
-        *r_us = pulse;
-    }
-    if (g_us != NULL) {
-        *g_us = pulse;
-    }
-    if (b_us != NULL) {
-        *b_us = pulse;
+bool sensors_read_marker(sensors_marker_sample_t* out) {
+    // Hijau: G pendek, R/B panjang. Selain marker: semua kanal tak terukur.
+    const uint32_t g = s_mock_state.color_detected ? 250 : SENSORS_TCS_PULSE_TIMEOUT_US;
+    const uint32_t rb = s_mock_state.color_detected ? 1500 : SENSORS_TCS_PULSE_TIMEOUT_US;
+    if (out != NULL) {
+        out->r_us = rb;
+        out->g_us = g;
+        out->b_us = rb;
+        out->green = s_mock_state.color_detected;
     }
     return true;
 }

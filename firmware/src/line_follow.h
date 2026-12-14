@@ -6,8 +6,13 @@
 #include <stdint.h>
 
 // Konstanta PID line follower yang dipakai bersama oleh executor dan demo.
-// Kecepatan dasar 160, Kp 45, Kd 18, loop kontrol 100 Hz.
-#define LINE_PID_BASE_SPEED 160
+// Konvensi tanda: error positif = garis di sebelah kanan robot, steer positif =
+// koreksi ke kanan (roda kiri lebih cepat).
+// Kecepatan dasar kedua roda saat mengikuti garis. Harus cukup di atas
+// MOTOR_MIN_DUTY (175) agar roda yang diperlambat PID tetap berputar; dengan
+// batas atas 255, selisih kemudi maksimum simetris didapat di tengah:
+// base 215 -> rentang 175..255 (steer maks 40). Kp 45, Kd 18, loop 100 Hz.
+#define LINE_PID_BASE_SPEED 215
 #define LINE_PID_KP 45.0f
 #define LINE_PID_KD 18.0f
 #define LINE_PID_LOOP_MS 10
@@ -15,26 +20,73 @@
 // Batas waktu garis hilang saat MOVING (ms).
 #define LINE_LOST_MS 500
 
-// State line follower: error PID sebelumnya dan waktu garis mulai hilang.
+// Bit sensor tengah pada pola garis. Hanya sensor tengah yang menjadi acuan
+// "garis masih di bawah robot"; sensor samping memberi arah koreksi, tetapi
+// saat berbelok di node keduanya bisa menyapu garis cabang (noise) sehingga
+// tidak boleh dipakai untuk menyimpulkan garis masih ada.
+#define LINE_PATTERN_CENTER 0b010
+
+// Timeout sensor tengah: garis masih dianggap ada sampai sensor tengah tidak
+// melihat garis selama selang ini. Nilai ini juga yang memberi kelonggaran di
+// ujung garis, sehingga robot masih sempat menunggu penanda node dan
+// menjalankan approach sebelum LINE_LOST (total toleransi
+// LINE_CENTER_LOST_MS + LINE_LOST_MS).
+#define LINE_CENTER_LOST_MS 200
+
+// Jendela buta setelah berputar di node (ms). Putaran sudah closed-loop dan
+// berhenti tepat saat sensor tengah melihat garis, jadi jendela ini hanya perlu
+// menutup satu-dua sampel peralihan; jangan menahan kemudi lurus terlalu lama.
+#define LINE_TURN_GRACE_MS 100
+
+// Duty pivot saat garis hanya terlihat sensor samping. Diferensial PID dibatasi
+// LINE_PID_BASE_SPEED - MOTOR_MIN_DUTY (hanya +/-40), tidak cukup untuk
+// mengoreksi sudut besar sebelum garis keluar dari pandangan. Pivot di tempat
+// (satu roda mundur) mengoreksi arah jauh lebih cepat.
+#define LINE_PIVOT_DUTY 200
+
+// State line follower: error PID sebelumnya, waktu garis mulai hilang, waktu
+// sensor tengah mulai tidak melihat garis, dan akhir jendela buta setelah belok.
 typedef struct {
     float last_error;
     int64_t lost_since_ms;
+    int64_t center_blank_since_ms;
+    int64_t blind_until_ms;
+    int last_pattern; // pola terakhir yang sudah dicatat, untuk jejak diagnosis.
 } line_follower_t;
 
 // Reset state sebelum lintasan baru dimulai.
 void line_follower_reset(line_follower_t* follower);
 
+// Buka jendela buta selama LINE_TURN_GRACE_MS sejak `now`, dipanggil sesudah
+// robot selesai berputar di node.
+void line_follower_arm_blind(line_follower_t* follower, int64_t now);
+
+// True bila masih di dalam jendela buta setelah belok.
+bool line_follower_is_blind(const line_follower_t* follower, int64_t now);
+
 // Ringkasan pola dari sensors_read_line().
-// @return mask 3-bit (bit0 = kiri, bit1 = tengah, bit2 = kanan).
+// @return mask 3-bit: bit0 = L (kiri), bit1 = C (tengah), bit2 = R (kanan),
+//         dicetak di log sebagai 0bLCR.
 int line_pattern(const int line[SENSORS_LINE_COUNT]);
+
+// Perbarui status "garis masih ada" berbasis sensor tengah + timeout.
+// Harus dipanggil tepat satu kali per siklus kontrol.
+// @param pattern mask 3-bit hasil sensors_read_line().
+// @return true bila garis masih dianggap ada.
+bool line_follower_line_present(line_follower_t* follower, int pattern, int64_t now);
+
+// Kemudi dinonaktifkan: kedua roda duty dasar dan error terakhir dinolkan.
+// Dipakai selama approach node, ketika sensor samping melihat garis cabang dan
+// tidak boleh mengoreksi arah.
+void line_follower_hold(line_follower_t* follower, int* left_duty, int* right_duty);
 
 // Satu langkah kontrol PID diferensial.
 // @param left_duty diisi duty roda kiri.
 // @param right_duty diisi duty roda kanan.
-void line_follower_step(line_follower_t* follower, const int line[SENSORS_LINE_COUNT], int* left_duty,
-                        int* right_duty);
+void line_follower_step(line_follower_t* follower, const int line[SENSORS_LINE_COUNT], int* left_duty, int* right_duty);
 
 // Perbarui pelacak garis hilang.
+// @param line_present hasil line_follower_line_present() siklus ini.
 // @return true jika garis sudah hilang melewati limit_ms.
 bool line_follower_line_lost(line_follower_t* follower, bool line_present, int64_t now, int64_t limit_ms);
 

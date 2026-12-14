@@ -16,8 +16,6 @@
 #include "wifi.h"
 #include <inttypes.h>
 
-static const char* TAG = "main";
-
 #ifdef ADAM_CONTROL_DEMO
 // Mode demo kontrol: console interaktif lewat serial untuk motor, servo tutup,
 // dan pembacaan sensor, tanpa WiFi/MQTT/navigasi. Logika demo ada di
@@ -30,6 +28,7 @@ void app_main(void) {
 
 #else
 // Mode normal: aplikasi penuh (MQTT, Dijkstra, sensor, dwell)
+static const char* TAG = "main";
 
 // Titik masuk aplikasi normal
 void app_main(void) {

@@ -27,12 +27,21 @@
 #define SENSORS_PIN_TCS_S3 17
 #define SENSORS_PIN_TCS_OUT 16
 
-// Lebar pulsa LOW (us) yang dianggap penanda terang; garis hitam lebih panjang.
-// Kalibrasi di lapangan (skala 20%): garis hitam ~1480..1790 us, marker putih
-// ~250..300 us. Ambang 700 us memberi margin sekitar 2x ke kedua sisi.
-#define SENSORS_TCS_BRIGHT_PULSE_US 700
+// Deteksi marker hijau: kanal hijau harus terang DAN mendominasi merah/biru.
+// Hijau di bawah LED putih memantulkan G jauh lebih kuat daripada R/B, sehingga
+// pulsa G pendek sedangkan R dan B panjang. Lantai putih membuat ketiganya
+// pendek (tidak dominan); garis hitam membuat ketiganya panjang.
+// Pengukuran lapangan: hijau R=773 G=558 B=779 us, putih R=484 G=490 B=430 us.
+// Rasio 1.2 memberi margin aman di kedua sisi (hijau 1.39, putih <=1.00).
+#define SENSORS_TCS_GREEN_MAX_US 900
+#define SENSORS_TCS_GREEN_RATIO 1.2f
 // Batas ukur per kanal (us): nilai ini berarti tidak ada pulsa yang selesai.
 #define SENSORS_TCS_PULSE_TIMEOUT_US 2000
+// Batas ukur khusus deteksi penanda (us). Garis hitam (>=1480 us) sudah pasti
+// bukan penanda, jadi begitu pulsa melewati 1000 us pengukuran dihentikan dan
+// kanal berikutnya dicoba. Akibatnya satu sampel penanda maksimum
+// 3 x (500 us settle + 1000 us) = 4,5 ms, dan hanya 0,8 ms saat penanda terang.
+#define SENSORS_TCS_MARKER_TIMEOUT_US 1000
 
 // Sensor ultrasonik HC-SR04 (kapasitas sampah di dalam tempat sampah).
 #define SENSORS_PIN_US_TRIG 4
@@ -63,17 +72,24 @@ esp_err_t sensors_init(void);
 // @param line array untuk menulis data sensor.
 void sensors_read_line(int line[SENSORS_LINE_COUNT]);
 
-// Mendeteksi penanda warna terang di bawah robot (= node).
-// Mengukur lebar pulsa setiap kanal RGB dan melaporkan apakah salah satunya
-// cukup terang.
-// @return false pada garis hitam atau permukaan kosong.
+// Satu sampel TCS3200 untuk diagnosa dan pengukuran transit marker.
+typedef struct {
+    uint32_t r_us; // pulsa mentah (us); SENSORS_TCS_PULSE_TIMEOUT_US = tak terukur
+    uint32_t g_us;
+    uint32_t b_us;
+    bool green; // hasil klasifikasi green-dominance
+} sensors_marker_sample_t;
+
+// Mendeteksi marker hijau di bawah robot (= node).
+// Mengukur kanal G lebih dulu dan berhenti cepat bila tidak terang, lalu
+// memastikan R dan B mendominasi. Lantai putih dan garis hitam tidak lolos.
+// @return false pada garis hitam, lantai putih, atau permukaan kosong.
 bool sensors_is_color_marker_present(void);
 
-// Ukur lebar pulsa LOW TCS3200 pada tiap kanal warna (us).
-// Nilai SENSORS_TCS_PULSE_TIMEOUT_US berarti kanal tersebut tidak memberi sinyal.
-// @param r_us, g_us, b_us kanal merah, hijau, biru (boleh NULL bila tidak perlu).
+// Baca ketiga kanal warna mentah sekaligus (diagnosa, memblokir lebih lama).
+// @param out diisi pulsa R/G/B dan hasil klasifikasi green.
 // @return false bila pemilihan kanal warna gagal.
-bool sensors_measure_color_pulse_us(uint32_t* r_us, uint32_t* g_us, uint32_t* b_us);
+bool sensors_read_marker(sensors_marker_sample_t* out);
 
 // @return jarak ultrasonik dalam cm (timeout mengembalikan jangkauan maksimum sensor).
 float sensors_get_ultrasonic_distance_cm(void);

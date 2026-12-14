@@ -169,7 +169,7 @@ Motor kanan - ──┴──► C3 100nF
 
 ### Sensor garis BFD-1000 (3 kanal aktif)
 
-Modul BFD-1000 punya 5 channel output, tetapi firmware hanya memakai **3 channel** (kiri, tengah, kanan). Pola garis 3 bit: bit0 = kiri, bit1 = tengah, bit2 = kanan. Deteksi node sendiri dipicu color marker TCS3200, bukan pola `0b111` (lihat [02-graph.md bagian 2.3](02-graph.md#23-deteksi-fisik-node-color-marker--pola-garis)).
+Modul BFD-1000 punya 5 channel output, tetapi firmware hanya memakai **3 channel** (kiri, tengah, kanan). Pola garis 3 bit: bit0 = kiri, bit1 = tengah, bit2 = kanan. Pola garis **bukan** pemicu deteksi node - satu-satunya pemicu adalah color marker TCS3200, tanpa fallback pola (lihat [02-graph.md bagian 2.3](02-graph.md#23-deteksi-fisik-node-color-marker-saja)).
 
 | GPIO | Sinyal | Arah | Keterangan |
 | :--- | :--- | :--- | :--- |
@@ -237,7 +237,7 @@ ESP32 3V3 ──[R 10k]──┬──► ESP32 GPIO16
                      └──► TCS3200 OUT
 ```
 
-TCS3200 dipasang di atas garis hitam dan menjadi detektor utama node: di atas garis biasa sensor melihat hitam (pulsa panjang), sedangkan pada color marker sensor melihat warna terang (pulsa pendek). VCC 3.3V agar output aman untuk ESP32. Pengukuran nyata dengan skala 20%: garis hitam 1480..1790 µs, marker putih 250..300 µs, sehingga ambang `SENSORS_TCS_BRIGHT_PULSE_US` (700 µs) berada di tengah. Warna marker bebas asalkan lebih terang daripada garis hitam.
+TCS3200 dipasang di atas garis dan menjadi satu-satunya detektor node. Node ditandai **kotak hijau 7x7 cm dengan frame hitam 10-15 mm**; frame simetris membuat penanda terbaca dari arah datang mana pun. Deteksi memakai dominasi warna, bukan kecerahan: kanal G harus terang sekaligus mendominasi R dan B (`G < 900 us` dan `R > 1.2*G`, `B > 1.2*G`). Lantai putih membuat ketiga kanal pendek dan setara, garis hitam membuat ketiganya panjang, jadi keduanya tidak lolos. Pengukuran nyata: hijau `R=773 G=558 B=779 us`, putih `R=484 G=490 B=430 us`, hitam `>=1480 us`. VCC 3.3V agar output aman untuk ESP32.
 
 ### Ultrasonik HC-SR04
 

@@ -284,7 +284,7 @@ static void perform_reset(void) {
     line_follower_reset(&s_line_follower);
 
     path_resolver_set_current(0);
-    motor_turn_to_heading(DIR_NORTH);
+    motor_face_heading(DIR_NORTH);
     publish_state(0, POS_NEXT_NONE, ADAM_STATUS_IDLE);
 
     // Ambil ulang dengan aturan boot: versi 0 saat memuat, dan jika gagal versi tetap 0
@@ -329,7 +329,12 @@ static bool move_begin_step(void) {
         return false;
     }
 
-    motor_turn_to_heading((dir_t)EDGE_DIR(edge));
+    // Putar sampai garis edge baru terlihat. Bila garis tidak ditemukan setelah
+    // satu putaran penuh, robot tetap menghadap target dan pencarian garis
+    // diserahkan ke line follower; jangan langsung LINE_LOST di sini.
+    if (!motor_turn_to_heading((dir_t)EDGE_DIR(edge))) {
+        ESP_LOGW(TAG, "Belok ke %s tidak menemukan garis; lanjut mengikuti garis", STR_DIR[EDGE_DIR(edge)]);
+    }
     s_state = STATE_MOVING;
 
     // Awal edge memasuki status MOVING; perbarui status dan current_pos secara atomik.
@@ -340,6 +345,7 @@ static bool move_begin_step(void) {
     s_step_started_ms = now_ms();
     s_step_deadline = s_step_started_ms + s_step_budget_ms;
     line_follower_reset(&s_line_follower);
+    line_follower_arm_blind(&s_line_follower, now_ms());
 
     ESP_LOGI(TAG, "Step %d/%d: %c -> %c dir %s weight %u (timeout %d ms)", (int)s_step_index, (int)s_nav_path.len - 1,
              (int)(from + 'A'), (int)(to + 'A'), STR_DIR[EDGE_DIR(edge)], (unsigned)EDGE_WEIGHT(edge),
@@ -355,38 +361,62 @@ static bool move_begin_step(void) {
 static void moving_tick(void) {
     int line[SENSORS_LINE_COUNT];
     sensors_read_line(line);
-    int pattern = line_pattern(line);
+    const int pattern = line_pattern(line);
+    const int64_t now = now_ms();
 
     motor_calibration_t cal;
     motor_get_calibration(&cal);
 
-    // LINE_LOST: tidak ada sensor yang melihat garis. Selama jendela approach,
-    // batas diperpanjang dengan node_approach_ms agar approach tidak berubah
-    // menjadi error garis hilang.
-    const int64_t limit_ms = line_lost_limit_ms(s_node_detector.approaching, cal.node_approach_ms);
-    if (line_follower_line_lost(&s_line_follower, pattern != 0, now_ms(), limit_ms)) {
-        ESP_LOGE(TAG, "Line lost (3 sensors blank > %lld ms)", (long long)limit_ms);
-        executor_set_error(s_nav_path.job.req.id, ADAM_ERR_LINE_LOST);
-        return;
+    // Approach berbasis jarak: penanda dibaca di posisi sensor warna, poros roda
+    // masih `approach_distance_mm` di belakangnya. Yang ditempuh sebelum rem
+    // adalah jarak itu dikurangi luncur rem (`approach_brake_mm`), dibagi
+    // kecepatan ground terkalibrasi (`cal aspeed`), sehingga titik berhenti
+    // mengikuti geometri robot, bukan angka waktu yang ditebak.
+    const int approach_ms = motor_approach_ms(&cal);
+
+    // Jendela buta setelah belok: sensor masih menyapu garis cabang di node,
+    // jadi LINE_LOST tidak dinilai dan kemudi dipaksa lurus.
+    const bool blind = line_follower_is_blind(&s_line_follower, now);
+
+    // LINE_LOST: garis dianggap hilang hanya bila sensor tengah tidak melihat
+    // garis melewati LINE_CENTER_LOST_MS. Sensor samping tidak dipakai untuk
+    // menyimpulkan keberadaan garis karena sisa cabang di node juga terlihat
+    // olehnya. Selama jendela approach, batas diperpanjang dengan durasi
+    // approach (jarak/kecepatan) agar ujung garis yang bertanda tidak menjadi error.
+    if (!blind) {
+        const int64_t limit_ms = line_lost_limit_ms(s_node_detector.approaching, approach_ms);
+        if (line_follower_line_lost(&s_line_follower, line_follower_line_present(&s_line_follower, pattern, now), now,
+                                    limit_ms)) {
+            ESP_LOGE(TAG, "Line lost (sensor tengah blank > %lld ms)", (long long)limit_ms);
+            executor_set_error(s_nav_path.job.req.id, ADAM_ERR_LINE_LOST);
+            return;
+        }
     }
 
-    // Line follower PID: error garis berbobot -1..1 dengan kemudi diferensial.
+    // Kemudi: lurus selama approach node dan selama jendela buta setelah belok,
+    // agar garis cabang yang disapu sensor samping tidak membelokkan robot.
     int left_duty;
     int right_duty;
-    line_follower_step(&s_line_follower, line, &left_duty, &right_duty);
+    if (blind || s_node_detector.approaching) {
+        line_follower_hold(&s_line_follower, &left_duty, &right_duty);
+    } else {
+        line_follower_step(&s_line_follower, line, &left_duty, &right_duty);
+    }
     motor_set_speed(left_duty, right_duty);
 
-    // Deteksi kedatangan node: sampel penanda dijadwalkan agar pembacaan TCS3200
-    // tidak memblokir loop kontrol; debounce, fallback cabang, latch, dan jendela
-    // approach ditangani node_detector.
-    const int64_t now = now_ms();
+    // Deteksi kedatangan node: color marker TCS3200 adalah satu-satunya pemicu.
+    // Sampel dijadwalkan agar pembacaan TCS3200 tidak memblokir loop kontrol;
+    // debounce, latch anti-kedatangan-palsu, dan jendela approach ditangani
+    // node_detector.
     if (node_detector_marker_due(&s_node_detector, now)) {
         node_detector_marker_sample(&s_node_detector, sensors_is_color_marker_present(), now);
     }
     const bool was_approaching = s_node_detector.approaching;
-    const bool node_detected = node_detector_update(&s_node_detector, pattern, now, cal.node_approach_ms);
+    const bool node_detected = node_detector_update(&s_node_detector, pattern, now, approach_ms);
     if (!was_approaching && s_node_detector.approaching) {
-        ESP_LOGI(TAG, "Node detected: approach %d ms before stopping", cal.node_approach_ms);
+        ESP_LOGI(TAG, "Node detected: drive %.1f mm (adist %.1f - brake %.1f) = %d ms @ %.0f mm/s",
+                 cal.approach_distance_mm - cal.approach_brake_mm, cal.approach_distance_mm, cal.approach_brake_mm,
+                 approach_ms, cal.approach_speed_mm_s);
     }
 
     if (!node_detected) {
@@ -394,30 +424,31 @@ static void moving_tick(void) {
         if (now_ms() > s_step_deadline) {
             ESP_LOGE(TAG,
                      "Step %d/%d not finished in %lld ms (budget %d ms, pattern=0x%X marker=%d "
-                     "branch_streak=%d wait_marker_clear=%d)",
+                     "marker_streak=%d wait_marker_clear=%d)",
                      (int)s_step_index, (int)s_nav_path.len - 1, (long long)(now_ms() - s_step_started_ms),
-                     (int)s_step_budget_ms, pattern, (int)s_node_detector.marker_present,
-                     s_node_detector.branch_streak, (int)s_node_detector.wait_clear);
+                     (int)s_step_budget_ms, pattern, (int)s_node_detector.marker_present, s_node_detector.marker_streak,
+                     (int)s_node_detector.wait_clear);
             executor_set_error(s_nav_path.job.req.id, ADAM_ERR_NODE_TIMEOUT);
             return;
         }
         return; // node belum tercapai; PID tetap berjalan.
     }
 
-    // Kedatangan node yang valid.
-    motor_halt();
+    // Kedatangan node yang valid: rem dulu supaya poros berhenti di node,
+    // bukan meluncur melewatinya karena roda masih berputar.
+    motor_brake();
     s_line_active = false;
-    ESP_LOGI(TAG, "node detected (marker: %s)",
-             s_node_detector.marker_present ? "TCS3200 color" : "line branch fallback");
+    ESP_LOGI(TAG, "node detected (TCS3200 color marker)");
 
     size_t to = s_nav_path.path[s_step_index];
     node_detector_reset(&s_node_detector);
     path_resolver_set_current(to);
     s_step_index++;
 
-    // Home (node A): hadap utara kembali.
+    // Home (node A): hadap utara kembali. Di sini tidak ada edge baru untuk
+    // diikuti, jadi putar tanpa mencari garis.
     if (to == 0) {
-        motor_turn_to_heading(DIR_NORTH);
+        motor_face_heading(DIR_NORTH);
     }
 
     if (s_step_index >= s_nav_path.len) {
@@ -468,7 +499,7 @@ static void idle_tick(void) {
     if (s_nav_path.len == 1) {
         if (s_nav_path.job.internal) {
             // Parkir otomatis saat sudah berada di Home: tanpa dwell, langsung kembali ke IDLE.
-            motor_turn_to_heading(DIR_NORTH);
+            motor_face_heading(DIR_NORTH);
             publish_state(path_resolver_current(), POS_NEXT_NONE, ADAM_STATUS_IDLE);
             s_state = STATE_IDLE;
             ESP_LOGI(TAG, "Auto-park: already on home, back to IDLE");

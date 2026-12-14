@@ -72,13 +72,13 @@ Graf adalah **artefak deployment**, bukan state yang diubah saat robot bekerja:
 * Admin reset **memuat ulang** Graf (`GET /graph.bin`, lihat [docs/07-firmware.md](07-firmware.md) bagian 7.3.2). Graf baru berlaku setelah robot reboot **atau** reset, dengan prasyarat yang sama: robot di Home `A` menghadap Utara. Tidak ada refresh graf melalui MQTT.
 * Rollback membuat versi baru dari snapshot graf lama; nomor versi tidak pernah diturunkan.
 
-## 2.3 Deteksi fisik Node (Color Marker + Pola Garis)
+## 2.3 Deteksi fisik Node (Color Marker saja)
 
 Node adalah titik pada path, **bukan hanya persimpangan**. Untuk mengenali titik node saat Robot bergerak:
 
-* Setiap titik Node diberi **marka penanda warna khusus** (*Color Marker*) pada lintasan garis hitam.
-* Robot menggunakan **Sensor Warna TCS3200** yang dipasang di atas garis, bersamaan dengan array sensor *line-follower* BFD-1000. Firmware memakai **3 channel aktif** (kiri, tengah, kanan); pemetaan GPIO ada di [docs/08-wiring.md](08-wiring.md).
-* **Detektor utama adalah color marker**, bukan pola `0b111`. Marker dibaca berkala (`NODE_MARKER_SAMPLE_MS`, default 100 ms) dan di-*debounce* selama `NODE_MARKER_RUNS` (default 2) pembacaan berturut-turut. Node tanpa cabang samping - di tengah lintasan lurus (derajat 2) atau di ujung garis (derajat 1) - hanya dapat dideteksi melalui marker.
+* Setiap titik Node diberi **marka penanda hijau** (*green marker*) pada lintasan garis hitam: kotak hijau 7x7 cm dengan frame hitam 10-15 mm yang simetris, sehingga terbaca dari arah datang mana pun.
+* Robot menggunakan **Sensor Warna TCS3200** yang dipasang di atas garis, bersamaan dengan array sensor *line-follower* BFD-1000. Firmware memakai **3 channel aktif** (kiri, tengah, kanan) untuk garis; TCS3200 dipakai khusus penanda. Pemetaan GPIO ada di [docs/08-wiring.md](08-wiring.md).
+* **Color marker adalah satu-satunya pemicu deteksi node**, tanpa fallback pola garis. Marker dibaca berkala (`NODE_MARKER_SAMPLE_MS`, default 10 ms = satu siklus `LINE_PID_LOOP_MS`) dan di-*debounce* selama `NODE_MARKER_RUNS` (default 2) pembacaan berturut-turut. Jika sensor warna tidak memberi penanda, firmware gagal dengan `NODE_TIMEOUT` (lihat [07-firmware.md bagian 7.6](07-firmware.md#76-catatan-perilaku-khusus-task-executor)).
 * Pola sensor garis mengikuti topologi node dan **bukan** syarat deteksi:
 
 | Derajat node | Topologi | Pola garis (kiri/tengah/kanan) |
@@ -90,6 +90,6 @@ Node adalah titik pada path, **bukan hanya persimpangan**. Untuk mengenali titik
 | 3 | pertigaan | `0b011`/`0b110` bila ada cabang lurus, `0b111` bila dua cabang samping |
 | 4 | perempatan | `0b111` |
 
-* **Fallback** bila sensor warna tidak berfungsi atau tidak tersedia: node dianggap tiba saat pola cabang - sensor tengah **dan minimal satu sisi** - bertahan `NODE_BRANCH_RUNS` (default 3) siklus kontrol berturut-turut. Fallback ini hanya berlaku untuk node dengan cabang samping (belok/pertigaan/perempatan); node lurus dan ujung garis tetap memerlukan marker.
+* **Tidak ada fallback pola garis**: pola `0b111` / pola cabang tidak pernah memicu kedatangan node. Alasannya: drift kecil menghasilkan `0b011`/`0b110` yang identik dengan pola belokan sungguhan (tabel di atas), sehingga fallback akan menghasilkan belokan palsu. Node lurus dan ujung garis memang hanya bisa dideteksi lewat marker, jadi semua node memakai jalur yang sama.
 * Deteksi node yang tervalidasi memicu logika belokan/pemberhentian pada *Task Executor*.
-* Setelah satu node terdeteksi, marker harus hilang dari pandangan sensor (dan pola cabang hilang pada lintasan fallback) sebelum node berikutnya boleh dilaporkan, agar satu node tidak terdeteksi dua kali.
+* Setelah satu node terdeteksi, penanda harus hilang selama `NODE_MARKER_CLEAR_RUNS` (2) sampel berturut-turut dan `NODE_MARKER_CLEAR_HOLD_MS` (150 ms) sebelum node berikutnya boleh dilaporkan, agar satu node tidak terdeteksi dua kali.

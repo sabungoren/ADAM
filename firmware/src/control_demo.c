@@ -15,6 +15,7 @@
 #include "line_follow.h"
 #include "motor.h"
 #include "node_detector.h"
+#include "robot_geometry.h"
 #include "sensors.h"
 #include "time_util.h"
 #include <inttypes.h>
@@ -29,18 +30,17 @@
 static const char* TAG = "control_demo";
 
 #define DEMO_LINE_MAX 128
-#define DEMO_SPEED_DEFAULT 160
+// Duty default untuk 'maju'/'mundur' tanpa argumen. Harus di atas
+// MOTOR_MIN_DUTY (175) agar robot benar-benar bergerak, bukan sekadar berdegung.
+#define DEMO_SPEED_DEFAULT 215
 // 'ikut' berhenti di node kedua: node pertama dibelok kiri, node kedua tujuan akhir.
 #define DEMO_NODE_STOP 2
-// Masa tenggang (ms) menilai garis hilang sesudah belok di node: sensor masih
-// di atas patch marker (lantai putih) sampai robot keluar ke garis berikutnya.
-#define DEMO_TURN_GRACE_MS 1000
 
 // Gerakan maju/mundur dihentikan otomatis oleh timer satu kali, sehingga
 // console tetap bisa menerima "stop" kapan saja.
 static TimerHandle_t s_stop_timer;
 static volatile TickType_t s_stop_tick; // 0 = tidak ada gerakan aktif.
-static volatile bool s_turning;         // true saat motor_turn_to_heading() berjalan.
+static volatile bool s_turning;         // true saat manuver putar berjalan.
 static int s_drive_speed = DEMO_SPEED_DEFAULT;
 
 static volatile bool s_line_follow = false;      // true saat mode ikuti garis aktif.
@@ -58,31 +58,46 @@ static void print_sensors(void) {
     const bool hand = sensors_is_hand_detected();
     const uint8_t battery = sensors_get_battery_percent();
 
-    ESP_LOGI(TAG, "Line[K,T,R]=%d%d%d | Marker=%s | US=%.1f cm | Trash=%u%% | Hand=%s | Battery=%u%%", line[0], line[1],
+    ESP_LOGI(TAG, "Line[L,C,R]=%d%d%d | Marker=%s | US=%.1f cm | Trash=%u%% | Hand=%s | Battery=%u%%", line[0], line[1],
              line[2], marker ? "YA" : "TIDAK", distance_cm, (unsigned)trash, hand ? "YA" : "TIDAK", (unsigned)battery);
 }
 
 static void print_calibration(void) {
     motor_calibration_t cal;
     motor_get_calibration(&cal);
-    ESP_LOGI(TAG, "Kalibrasi: s90=%d su=%d t90=%d tu=%d pre=%d post=%d approach=%d", cal.turn_speed_90,
-             cal.turn_speed_uturn, cal.turn_time_90_ms, cal.turn_time_uturn_ms, cal.turn_pre_settle_ms,
-             cal.turn_post_settle_ms, cal.node_approach_ms);
+    ESP_LOGI(TAG, "Kalibrasi: s90=%d su=%d rate=%.0f derajat/s pre=%d post=%d", cal.turn_speed_90, cal.turn_speed_uturn,
+             cal.turn_rate_deg_s, cal.turn_pre_settle_ms, cal.turn_post_settle_ms);
+    ESP_LOGI(TAG,
+             "Geometri: adist=%.1f mm brake=%.1f mm -> drive=%.1f mm aspeed=%.1f mm/s -> approach=%d ms | mlen=%.1f mm",
+             cal.approach_distance_mm, cal.approach_brake_mm, cal.approach_distance_mm - cal.approach_brake_mm,
+             cal.approach_speed_mm_s, motor_approach_ms(&cal), cal.marker_len_mm);
+}
+
+// Cetak dimensi robot dan marker dari robot_geometry.h (konstanta compile-time).
+static void print_dimensions(void) {
+    ESP_LOGI(TAG, "Body: panjang=%.0f mm, TCS spot=%.1f mm, BFD pinggir=%.0f mm, BFD tengah=%.0f mm", ROBOT_BODY_LEN_MM,
+             ROBOT_TCS_SPOT_MM, ROBOT_BFD_EDGE_MM, ROBOT_BFD_CENTER_MM);
+    ESP_LOGI(TAG, "Turunan: pivot=%.0f mm, d_tcs=%.1f mm, d_bfd=%.1f mm, delta=%.1f mm, lateral=%.0f mm",
+             ROBOT_PIVOT_MM, ROBOT_D_TCS_MM, ROBOT_D_BFD_CENTER_MM, ROBOT_DELTA_TCS_BFD_MM, ROBOT_LATERAL_SPAN_MM);
+    ESP_LOGI(TAG, "Marker: hijau=%.0f mm, frame=%.0f mm, L_eff=%.0f mm, approach dari enter=%.1f mm",
+             MARKER_GREEN_SIZE_MM, MARKER_FRAME_MM, MARKER_L_EFF_MM, APPROACH_FROM_ENTER_MM);
 }
 
 static void print_help(void) {
     ESP_LOGI(TAG, "Perintah (duty 0..%d, waktu dalam ms):", MOTOR_SPEED_MAX);
     ESP_LOGI(TAG, "  maju <ms> [duty] | mundur <ms> [duty]  - jalan, lalu auto-stop");
-    ESP_LOGI(TAG, "  kiri | kanan | balik                  - belok relatif (memakai kalibrasi motor.c)");
+    ESP_LOGI(TAG, "  kiri | kanan | balik                  - belok manual (tanpa mencari garis)");
     ESP_LOGI(TAG, "  ikut [durasi_ms]                      - ikuti garis: belok kiri di node 1, berhenti di node 2");
     ESP_LOGI(TAG, "  stop | status | heading | speed <duty> | io");
-    ESP_LOGI(TAG, "  cal [s90|su|t90|tu|pre|post|approach] <nilai> | cal reset | cal");
+    ESP_LOGI(TAG, "  cal [s90|su|rate|pre|post|adist|brake|aspeed|mlen] <nilai> | cal reset | cal");
+    ESP_LOGI(TAG, "  dim                                  - cetak dimensi robot & marker (robot_geometry.h)");
     ESP_LOGI(TAG, "  servo [open|close|test|pin|<0-%d>]      - servo: open=%d, close=%d, test=sweep, pin=ukur pulsa",
              DWELL_SERVO_RANGE_DEG, DWELL_SERVO_OPEN_DEG, DWELL_SERVO_CLOSE_DEG);
     ESP_LOGI(TAG, "  sensor | sensor read                  - cetak satu baris pembacaan seluruh sensor");
+    ESP_LOGI(TAG, "  marker                               - baca R/G/B mentah TCS3200 + klasifikasi hijau");
+    ESP_LOGI(TAG, "  transit [durasi_ms] [duty]           - ukur transit marker (duty>0: robot maju sendiri)");
     ESP_LOGI(TAG, "IO otomatis tampil tiap 100 ms saat motor jalan/belok (atau ketik 'io').");
     ESP_LOGI(TAG, "Contoh: maju 2000 255 | kanan | servo test | servo 45 | sensor");
-    ESP_LOGI(TAG, "Catatan: 'balik' memakai durasi tu; jika t90 diubah, sesuaikan tu.");
 }
 
 static void stop_timer_cb(TimerHandle_t timer) {
@@ -132,6 +147,16 @@ static bool parse_int(const char* text, int* out) {
     return true;
 }
 
+static bool parse_float(const char* text, float* out) {
+    char* end = NULL;
+    const float value = strtof(text, &end);
+    if (text == end || end == NULL || *end != '\0') {
+        return false;
+    }
+    *out = value;
+    return true;
+}
+
 static void handle_drive(const char* arg_ms, const char* arg_duty, bool forward) {
     int duration_ms;
     if (arg_ms == NULL || !parse_int(arg_ms, &duration_ms) || duration_ms < 0) {
@@ -152,37 +177,41 @@ static void handle_drive(const char* arg_ms, const char* arg_duty, bool forward)
     drive_for(forward ? duty : -duty, duration_ms);
 }
 
-// Belok relatif terhadap arah sekarang: -1 = kiri, +1 = kanan, +2 = balik.
-// Tetap memakai motor_turn_to_heading() agar speed/durasi mengikuti motor.c.
-static void do_turn(const char* name, int steps) {
+// Belok manual relatif terhadap arah sekarang: -1 = kiri, +1 = kanan, +2 = balik.
+// Perintah diagnosa ini tidak mencari garis (robot bisa sedang diangkat atau di
+// luar lintasan); navigasi yang sebenarnya memakai putaran sampai garis terlihat.
+static void do_face_turn(const char* name, int steps) {
     cancel_move(false);
     const dir_t from = motor_get_heading();
     const dir_t target = (dir_t)(((int)from + steps + 4) % 4);
-    ESP_LOGI(TAG, "%s: %s -> %s (kalibrasi motor.c)", name, STR_DIR[from], STR_DIR[target]);
+    ESP_LOGI(TAG, "%s: %s -> %s (laju putar terkalibrasi)", name, STR_DIR[from], STR_DIR[target]);
     s_turning = true;
-    motor_turn_to_heading(target);
+    motor_face_heading(target);
     s_turning = false;
     ESP_LOGI(TAG, "Heading sekarang: %s", STR_DIR[motor_get_heading()]);
 }
 
 // Aksi saat satu node tercapai: hitung node, berhenti bila itu node terakhir,
-// selain itu belok kiri lalu siapkan deteksi node berikutnya. Penanda node masih
-// berada di bawah robot setelah belok, jadi latch anti-kedatangan-palsu dan
-// penjejak garis di-reset agar node yang sama tidak dilaporkan dua kali.
+// selain itu putar kiri sampai garis edge berikutnya terlihat. Penanda node
+// sudah di belakang robot, tapi latch tetap di-reset agar node yang sama tidak
+// dilaporkan dua kali.
 // @return true bila tugas ikuti garis harus selesai.
-static bool advance_one_node(line_follower_t* follower, node_detector_t* detector, int* nodes_reached,
-                             int64_t* grace_until_ms) {
-    motor_halt();
+static bool advance_one_node(line_follower_t* follower, node_detector_t* detector, int* nodes_reached) {
+    motor_brake();
     (*nodes_reached)++;
     if (*nodes_reached >= DEMO_NODE_STOP) {
         ESP_LOGI(TAG, "Node ke-%d tercapai: berhenti di sini", *nodes_reached);
         return true;
     }
 
-    ESP_LOGI(TAG, "Node ke-%d: belok kiri 90 derajat, lanjut ke node berikutnya", *nodes_reached);
-    do_turn("KIRI", -1);
-    *grace_until_ms = now_ms() + DEMO_TURN_GRACE_MS;
+    const dir_t target = (dir_t)(((int)motor_get_heading() + 3) % 4); // belok kiri
+    ESP_LOGI(TAG, "Node ke-%d: putar ke %s sampai garis terlihat", *nodes_reached, STR_DIR[target]);
+    if (!motor_turn_to_heading(target)) {
+        ESP_LOGW(TAG, "Garis tidak ditemukan sesudah belok; hentikan mode ikuti garis");
+        return true;
+    }
     line_follower_reset(follower);
+    line_follower_arm_blind(follower, now_ms());
     node_detector_reset(detector);
     return false;
 }
@@ -190,7 +219,7 @@ static bool advance_one_node(line_follower_t* follower, node_detector_t* detecto
 // Mengikuti garis melewati dua node: node pertama dibelok kiri 90 derajat lalu
 // robot melanjutkan sampai node kedua dan berhenti di sana. Line follower dan
 // deteksi node memakai modul bersama dengan executor (line_follow.h,
-// node_detector.h); jendela approach dari kalibrasi ikut tetap dipakai sebelum
+// node_detector.h); approach berbasis jarak dari kalibrasi dipakai sebelum
 // robot berhenti di tiap node.
 static void line_follow_task(void* arg) {
     (void)arg;
@@ -200,7 +229,6 @@ static void line_follow_task(void* arg) {
     node_detector_t detector;
     node_detector_reset(&detector);
     int nodes_reached = 0;
-    int64_t grace_until_ms = 0;
 
     ESP_LOGI(TAG, "Mulai ikuti garis%s; belok kiri di node pertama, berhenti di node ke-%d",
              s_line_duration_ms > 0 ? " (dengan batas waktu)" : "", DEMO_NODE_STOP);
@@ -216,25 +244,29 @@ static void line_follow_task(void* arg) {
 
         motor_calibration_t cal;
         motor_get_calibration(&cal);
+        const int approach_ms = motor_approach_ms(&cal);
 
-        // Garis hilang: beri kelonggaran selama jendela approach. Di ujung garis
-        // bertanda (node), garis memang berhenti; kalau penanda tetap tidak
-        // terbaca, ujung garis diperlakukan sebagai node. Penilaian ditahan
-        // selama masa tenggang sesudah belok karena sensor masih di atas patch
-        // marker sampai robot keluar ke garis berikutnya.
-        const int64_t limit_ms = line_lost_limit_ms(detector.approaching, cal.node_approach_ms);
-        if (now >= grace_until_ms && line_follower_line_lost(&follower, pattern != 0, now, limit_ms)) {
-            ESP_LOGW(TAG, "Garis hilang: ujung garis dianggap node");
-            if (advance_one_node(&follower, &detector, &nodes_reached, &grace_until_ms)) {
-                break;
-            }
-            continue;
+        // Garis hilang: tidak ada fallback "ujung garis = node". Node hanya
+        // boleh datang dari penanda hijau, jadi garis yang hilang adalah
+        // kegagalan nyata dan mode ikuti garis dihentikan.
+        const int64_t limit_ms = line_lost_limit_ms(detector.approaching, approach_ms);
+        const bool blind = line_follower_is_blind(&follower, now);
+        if (!blind &&
+            line_follower_line_lost(&follower, line_follower_line_present(&follower, pattern, now), now, limit_ms)) {
+            ESP_LOGW(TAG, "Garis hilang; hentikan mode ikuti garis");
+            break;
         }
 
-        // PID line follower dari modul bersama.
+        // PID line follower dari modul bersama; selama approach node dan jendela
+        // buta setelah belok kemudi dipaksa lurus agar noise sensor samping tidak
+        // membelokkan robot.
         int left_duty;
         int right_duty;
-        line_follower_step(&follower, line, &left_duty, &right_duty);
+        if (blind || detector.approaching) {
+            line_follower_hold(&follower, &left_duty, &right_duty);
+        } else {
+            line_follower_step(&follower, line, &left_duty, &right_duty);
+        }
         motor_set_speed(left_duty, right_duty);
 
         // Deteksi node memakai modul bersama dengan executor; jadwal sampling
@@ -243,13 +275,15 @@ static void line_follow_task(void* arg) {
             node_detector_marker_sample(&detector, sensors_is_color_marker_present(), now);
         }
         const bool was_approaching = detector.approaching;
-        const bool arrived = node_detector_update(&detector, pattern, now, cal.node_approach_ms);
+        const bool arrived = node_detector_update(&detector, pattern, now, approach_ms);
         if (!was_approaching && detector.approaching) {
-            ESP_LOGI(TAG, "Node terdeteksi: approach %d ms sebelum berhenti", cal.node_approach_ms);
+            ESP_LOGI(TAG, "Node terdeteksi: drive %.1f mm (adist %.1f - brake %.1f) = %d ms @ %.0f mm/s",
+                     cal.approach_distance_mm - cal.approach_brake_mm, cal.approach_distance_mm, cal.approach_brake_mm,
+                     approach_ms, cal.approach_speed_mm_s);
         }
 
         if (arrived) {
-            if (advance_one_node(&follower, &detector, &nodes_reached, &grace_until_ms)) {
+            if (advance_one_node(&follower, &detector, &nodes_reached)) {
                 break;
             }
             continue;
@@ -314,35 +348,39 @@ static void handle_cal(const char* field, const char* value) {
         return;
     }
 
-    int number;
-    if (value == NULL || !parse_int(value, &number)) {
-        ESP_LOGE(TAG, "Format: cal <s90|su|t90|tu|pre|post|approach> <nilai> | cal reset");
+    float number;
+    if (value == NULL || !parse_float(value, &number)) {
+        ESP_LOGE(TAG, "Format: cal <s90|su|rate|pre|post|adist|brake|aspeed|mlen> <nilai> | cal reset");
         return;
     }
 
     motor_calibration_t cal;
     motor_get_calibration(&cal);
     if (strcasecmp(field, "s90") == 0) {
-        cal.turn_speed_90 = number;
+        cal.turn_speed_90 = (int)number;
     } else if (strcasecmp(field, "su") == 0) {
-        cal.turn_speed_uturn = number;
-    } else if (strcasecmp(field, "t90") == 0) {
-        cal.turn_time_90_ms = number;
-    } else if (strcasecmp(field, "tu") == 0) {
-        cal.turn_time_uturn_ms = number;
+        cal.turn_speed_uturn = (int)number;
+    } else if (strcasecmp(field, "rate") == 0) {
+        cal.turn_rate_deg_s = number;
     } else if (strcasecmp(field, "pre") == 0) {
-        cal.turn_pre_settle_ms = number;
+        cal.turn_pre_settle_ms = (int)number;
     } else if (strcasecmp(field, "post") == 0) {
-        cal.turn_post_settle_ms = number;
-    } else if (strcasecmp(field, "approach") == 0) {
-        cal.node_approach_ms = number;
+        cal.turn_post_settle_ms = (int)number;
+    } else if (strcasecmp(field, "adist") == 0) {
+        cal.approach_distance_mm = number;
+    } else if (strcasecmp(field, "brake") == 0) {
+        cal.approach_brake_mm = number;
+    } else if (strcasecmp(field, "aspeed") == 0) {
+        cal.approach_speed_mm_s = number;
+    } else if (strcasecmp(field, "mlen") == 0) {
+        cal.marker_len_mm = number;
     } else {
         ESP_LOGE(TAG, "Field kalibrasi tidak dikenal: %s", field);
         return;
     }
 
     if (motor_set_calibration(&cal) != ESP_OK) {
-        ESP_LOGE(TAG, "Nilai tidak valid (duty 0..%d, waktu >= 0)", MOTOR_SPEED_MAX);
+        ESP_LOGE(TAG, "Nilai tidak valid (duty 0..%d, waktu >= 0, laju/geometri > 0)", MOTOR_SPEED_MAX);
         return;
     }
     print_calibration();
@@ -469,6 +507,76 @@ static void handle_sensor(const char* arg) {
     print_sensors();
 }
 
+// Diagnosa marker: pulsa mentah tiap kanal + hasil klasifikasi green-dominance.
+static void handle_marker(void) {
+    sensors_marker_sample_t sample;
+    if (!sensors_read_marker(&sample)) {
+        ESP_LOGE(TAG, "Gagal membaca TCS3200");
+        return;
+    }
+    ESP_LOGI(TAG, "Marker: R=%lu us G=%lu us B=%lu us | green=%s", (unsigned long)sample.r_us,
+             (unsigned long)sample.g_us, (unsigned long)sample.b_us, sample.green ? "YA" : "TIDAK");
+}
+
+// Diagnostik transit marker. Tanpa duty: dorong robot pelan melintasi marker.
+// Dengan duty: robot maju sendiri di duty tetap selama pengukuran, jadi start
+// dan stop sinkron dan kecepatan konstan. L_eff = speed x transit.
+static void handle_transit(const char* arg, const char* arg_duty) {
+    if (s_line_follow) {
+        ESP_LOGW(TAG, "Mode ikuti garis aktif; ketik 'stop' dulu");
+        return;
+    }
+    int duration_ms = 8000;
+    if (arg != NULL && (!parse_int(arg, &duration_ms) || duration_ms <= 0)) {
+        ESP_LOGE(TAG, "Format: transit [durasi_ms] [duty]");
+        return;
+    }
+    int duty = 0;
+    if (arg_duty != NULL && (!parse_int(arg_duty, &duty) || duty < 0 || duty > MOTOR_SPEED_MAX)) {
+        ESP_LOGE(TAG, "Duty harus 0..%d", MOTOR_SPEED_MAX);
+        return;
+    }
+
+    motor_calibration_t cal;
+    motor_get_calibration(&cal);
+
+    node_detector_t det;
+    node_detector_reset(&det);
+    det.wait_clear = false; // uji manual: jangan tahan deteksi di node keberangkatan.
+
+    if (duty > 0) {
+        if (duty < MOTOR_MIN_DUTY) {
+            ESP_LOGW(TAG, "Duty %d di bawah minimum %d; robot mungkin tidak bergerak", duty, MOTOR_MIN_DUTY);
+        }
+        ESP_LOGI(TAG, "Transit %d ms, maju duty %d (start/stop sinkron)", duration_ms, duty);
+        motor_set_speed(duty, duty);
+    } else {
+        ESP_LOGI(TAG, "Transit marker %d ms: dorong robot pelan melewati marker", duration_ms);
+    }
+
+    const int64_t end = now_ms() + duration_ms;
+    while (now_ms() < end) {
+        node_detector_marker_sample(&det, sensors_is_color_marker_present(), now_ms());
+        if (node_detector_transit_ms(&det) > 0) {
+            break; // satu pasang enter/exit sudah lengkap
+        }
+        vTaskDelay(pdMS_TO_TICKS(NODE_MARKER_SAMPLE_MS));
+    }
+    if (duty > 0) {
+        motor_halt();
+    }
+
+    const int64_t transit = node_detector_transit_ms(&det);
+    if (transit > 0) {
+        const float l_eff = cal.approach_speed_mm_s * (float)transit / 1000.0f;
+        ESP_LOGI(TAG, "Transit terakhir %lld ms", (long long)transit);
+        ESP_LOGI(TAG, "  L_eff = aspeed x transit/1000 = %.1f mm -> 'cal mlen %.1f'", l_eff, l_eff);
+        ESP_LOGI(TAG, "  (pastikan duty sama dengan saat 'cal aspeed'; sekarang %.0f mm/s)", cal.approach_speed_mm_s);
+    } else {
+        ESP_LOGW(TAG, "Tidak ada transit lengkap terdeteksi");
+    }
+}
+
 static void handle_line(char* line) {
     char* cmd = strtok(line, " \t");
     if (cmd == NULL) {
@@ -496,11 +604,11 @@ static void handle_line(char* line) {
     } else if (forward || backward) {
         handle_drive(arg1, arg2, forward);
     } else if (strcasecmp(cmd, "kiri") == 0 || strcasecmp(cmd, "left") == 0) {
-        do_turn("KIRI", -1);
+        do_face_turn("KIRI", -1);
     } else if (strcasecmp(cmd, "kanan") == 0 || strcasecmp(cmd, "right") == 0) {
-        do_turn("KANAN", 1);
+        do_face_turn("KANAN", 1);
     } else if (strcasecmp(cmd, "balik") == 0 || strcasecmp(cmd, "uturn") == 0) {
-        do_turn("BALIK", 2);
+        do_face_turn("BALIK", 2);
     } else if (strcasecmp(cmd, "ikut") == 0 || strcasecmp(cmd, "garis") == 0 || strcasecmp(cmd, "line") == 0 ||
                strcasecmp(cmd, "follow") == 0) {
         int duration_ms = 0;
@@ -542,8 +650,14 @@ static void handle_line(char* line) {
         handle_servo(arg1);
     } else if (strcasecmp(cmd, "sensor") == 0 || strcasecmp(cmd, "baca") == 0) {
         handle_sensor(arg1);
+    } else if (strcasecmp(cmd, "marker") == 0 || strcasecmp(cmd, "hijau") == 0) {
+        handle_marker();
+    } else if (strcasecmp(cmd, "transit") == 0) {
+        handle_transit(arg1, arg2);
     } else if (strcasecmp(cmd, "cal") == 0 || strcasecmp(cmd, "calib") == 0 || strcasecmp(cmd, "kalibrasi") == 0) {
         handle_cal(arg1, arg2);
+    } else if (strcasecmp(cmd, "dim") == 0 || strcasecmp(cmd, "dimensi") == 0) {
+        print_dimensions();
     } else {
         ESP_LOGE(TAG, "Perintah tidak dikenal: %s (ketik 'help')", cmd);
     }
