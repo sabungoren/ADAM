@@ -12,12 +12,16 @@
 #define ROBOT_BFD_EDGE_MM 45.0f     // sensor BFD kiri/kanan dari tepi body
 #define ROBOT_BFD_CENTER_MM 60.0f   // sensor BFD tengah dari tepi body
 #define ROBOT_LATERAL_SPAN_MM 60.0f // jarak sensor kiri ke kanan
+// Koreksi terukur jarak TCS -> poros terhadap nilai geometri nominal. Negatif =
+// jarak nyata lebih pendek (approach ikut memendek). Untuk tuning cepat tanpa
+// reflash pakai 'cal adist'; nilai ini hanya default saat boot/reset.
+#define ROBOT_D_TCS_OFFSET_MM (-12.0f)
 
 // --- Geometri turunan ------------------------------------------------------
-#define ROBOT_PIVOT_MM (ROBOT_BODY_LEN_MM / 2.0f)                        // 125.0
-#define ROBOT_D_TCS_MM (ROBOT_PIVOT_MM + ROBOT_TCS_SPOT_MM)              // 137.5
-#define ROBOT_D_BFD_CENTER_MM (ROBOT_PIVOT_MM + ROBOT_BFD_CENTER_MM)     // 185.0
-#define ROBOT_DELTA_TCS_BFD_MM (ROBOT_BFD_CENTER_MM - ROBOT_TCS_SPOT_MM) // 47.5
+#define ROBOT_PIVOT_MM (ROBOT_BODY_LEN_MM / 2.0f)                                   // 125.0
+#define ROBOT_D_TCS_MM (ROBOT_PIVOT_MM + ROBOT_TCS_SPOT_MM + ROBOT_D_TCS_OFFSET_MM) // 125.5
+#define ROBOT_D_BFD_CENTER_MM (ROBOT_PIVOT_MM + ROBOT_BFD_CENTER_MM)                // 185.0
+#define ROBOT_DELTA_TCS_BFD_MM (ROBOT_BFD_CENTER_MM - ROBOT_TCS_SPOT_MM)            // 47.5
 
 // --- Marker node -----------------------------------------------------------
 #define MARKER_GREEN_SIZE_MM 70.0f                   // hijau persegi
@@ -31,6 +35,6 @@
 
 // --- Approach --------------------------------------------------------------
 // Jarak poros ke node saat TCS berada di green-enter.
-#define APPROACH_FROM_ENTER_MM (ROBOT_D_TCS_MM + MARKER_HALF_MM) // 172.5
+#define APPROACH_FROM_ENTER_MM (ROBOT_D_TCS_MM + MARKER_HALF_MM) // 160.5
 
 #endif
