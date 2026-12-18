@@ -6,20 +6,29 @@
 #include "esp_netif.h"
 #include "esp_system.h"
 #include "executor.h"
-#include "freertos/projdefs.h"
 #include "graph_fetch.h"
 #include "motor.h"
 #include "mqtt.h"
+#include "nvs.h"
 #include "nvs_flash.h"
 #include "path_resolver.h"
 #include "sensors.h"
 #include "wifi.h"
 #include <inttypes.h>
 
-static const char* TAG = "main";
+#ifdef ADAM_CONTROL_DEMO
+// Mode demo kontrol: console interaktif lewat serial untuk motor, servo tutup,
+// dan pembacaan sensor, tanpa WiFi/MQTT/navigasi. Logika demo ada di
+// control_demo.c supaya main.c tetap ringkas.
+#    include "control_demo.h"
 
-#ifndef ADAM_MOTOR_DEMO
+void app_main(void) {
+    control_demo_run();
+}
+
+#else
 // Mode normal: aplikasi penuh (MQTT, Dijkstra, sensor, dwell)
+static const char* TAG = "main";
 
 // Titik masuk aplikasi normal
 void app_main(void) {
@@ -59,51 +68,5 @@ void app_main(void) {
     ESP_ERROR_CHECK(executor_init());
 
     ESP_ERROR_CHECK(mqtt_app_start());
-}
-
-#else
-// Mode demo motor: hanya L298N, tanpa WiFi/MQTT/sensor/navigasi
-// Urutan: maju -> meluncur -> mundur -> meluncur -> kiri -> kanan -> berhenti
-#    include "freertos/FreeRTOS.h"
-#    include "freertos/task.h"
-
-void app_main(void) {
-    ESP_LOGI(TAG, "=== ADAM MOTOR DEMO ===");
-    motor_init();
-
-    const int speed = 160; // Duty PWM dasar untuk mengikuti garis (basis PID).
-    for (;;) {
-        ESP_LOGI(TAG, "[1] FORWARD %d (2000 ms)", speed);
-        motor_set_speed(speed, speed);
-        vTaskDelay(pdMS_TO_TICKS(2000));
-
-        ESP_LOGI(TAG, "[2] COAST 1000 ms");
-        motor_set_speed(0, 0);
-        vTaskDelay(pdMS_TO_TICKS(1000));
-
-        ESP_LOGI(TAG, "[3] BACKWARD %d (1500 ms)", speed);
-        motor_set_speed(-speed, -speed);
-        vTaskDelay(pdMS_TO_TICKS(1500));
-
-        ESP_LOGI(TAG, "[4] COAST 1000 ms");
-        motor_set_speed(0, 0);
-        vTaskDelay(pdMS_TO_TICKS(1000));
-
-        ESP_LOGI(TAG, "[5] TURN LEFT (1000 ms)");
-        motor_set_speed(-120, 120);
-        vTaskDelay(pdMS_TO_TICKS(1000));
-
-        ESP_LOGI(TAG, "[6] COAST 500 ms");
-        motor_set_speed(0, 0);
-        vTaskDelay(pdMS_TO_TICKS(500));
-
-        ESP_LOGI(TAG, "[7] TURN RIGHT (1000 ms)");
-        motor_set_speed(120, -120);
-        vTaskDelay(pdMS_TO_TICKS(1000));
-
-        ESP_LOGI(TAG, "[8] STOP 5000 ms");
-        motor_halt();
-        vTaskDelay(pdMS_TO_TICKS(5000));
-    }
 }
 #endif
