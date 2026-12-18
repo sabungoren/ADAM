@@ -8,11 +8,14 @@
 // Konstanta PID line follower yang dipakai bersama oleh executor dan demo.
 // Konvensi tanda: error positif = garis di sebelah kanan robot, steer positif =
 // koreksi ke kanan (roda kiri lebih cepat).
-// Kecepatan dasar kedua roda saat mengikuti garis. Harus cukup di atas
-// MOTOR_MIN_DUTY (175) agar roda yang diperlambat PID tetap berputar; dengan
-// batas atas 255, selisih kemudi maksimum simetris didapat di tengah:
-// base 215 -> rentang 175..255 (steer maks 40). Kp 45, Kd 18, loop 100 Hz.
-#define LINE_PID_BASE_SPEED 215
+// Kecepatan dasar default kedua roda saat mengikuti garis. Nilai aktif dapat
+// diubah runtime lewat 'cal base' (mis. saat body berbeban lebih berat). Harus
+// cukup di atas min duty agar roda yang diperlambat PID tetap berputar; dengan
+// batas atas 255, selisih kemudi maksimum didapat saat base dan min berjarak
+// cukup: base 235 - min 190 -> steer maks 45. Kp 45, Kd 18, loop 100 Hz.
+// Catatan: di atas |steer| 20 roda luar sudah mentok 255, jadi diferensial
+// tumbuh setengah laju untuk error besar (kompresi, bukan hilang).
+#define LINE_PID_BASE_SPEED 235
 #define LINE_PID_KP 45.0f
 #define LINE_PID_KD 18.0f
 #define LINE_PID_LOOP_MS 10
@@ -39,10 +42,10 @@
 #define LINE_TURN_GRACE_MS 100
 
 // Duty pivot saat garis hanya terlihat sensor samping. Diferensial PID dibatasi
-// LINE_PID_BASE_SPEED - MOTOR_MIN_DUTY (hanya +/-40), tidak cukup untuk
+// LINE_PID_BASE_SPEED - MOTOR_MIN_DUTY (hanya +/-45), tidak cukup untuk
 // mengoreksi sudut besar sebelum garis keluar dari pandangan. Pivot di tempat
 // (satu roda mundur) mengoreksi arah jauh lebih cepat.
-#define LINE_PIVOT_DUTY 200
+#define LINE_PIVOT_DUTY 225
 
 // State line follower: error PID sebelumnya, waktu garis mulai hilang, waktu
 // sensor tengah mulai tidak melihat garis, dan akhir jendela buta setelah belok.
@@ -63,6 +66,19 @@ void line_follower_arm_blind(line_follower_t* follower, int64_t now);
 
 // True bila masih di dalam jendela buta setelah belok.
 bool line_follower_is_blind(const line_follower_t* follower, int64_t now);
+
+// Ubah tuning duty line follower saat runtime (mis. body lebih berat).
+// base = duty kedua roda saat lurus, min = batas bawah roda yang diperlambat PID.
+// Selisih base - min adalah batas kemudi; jaga jaraknya cukup agar koreksi tidak
+// habis hanya untuk mengalahkan gesekan.
+// @return false bila base di luar 1..MOTOR_SPEED_MAX atau min >= base.
+bool line_follower_set_tuning(int base_duty, int min_duty);
+
+// Salin tuning duty aktif. Parameter boleh NULL bila tidak diperlukan.
+void line_follower_get_tuning(int* base_duty, int* min_duty);
+
+// Kembalikan tuning duty ke LINE_PID_BASE_SPEED dan MOTOR_MIN_DUTY.
+void line_follower_reset_tuning(void);
 
 // Ringkasan pola dari sensors_read_line().
 // @return mask 3-bit: bit0 = L (kiri), bit1 = C (tengah), bit2 = R (kanan),

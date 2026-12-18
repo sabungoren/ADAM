@@ -25,38 +25,47 @@ static const char* TAG = "motor";
 // fungsi putar di file ini.
 static volatile dir_t s_heading = DIR_NORTH;
 
-// Kecepatan putar di tempat. Duty harus jelas di atas MOTOR_MIN_DUTY (175);
-// 180/185 terlalu mepet sehingga putaran lambat dan bergantung tegangan baterai.
-#define TURN_SPEED_90 215
-#define TURN_SPEED_UTURN 220
+// Kecepatan putar di tempat. Duty harus jelas di atas MOTOR_MIN_DUTY (190);
+// dinaikkan ke batas atas karena body lengkap menambah gesekan skid empat roda
+// dan permintaan arusnya membuat baterai sag. 90 derajat 245, putar balik 255
+// (putar balik paling berat: arah skid berlawanan dengan gerak sebelumnya).
+#define TURN_SPEED_90 245
+#define TURN_SPEED_UTURN 255
 #define TURN_PRE_SETTLE_MS 150
 #define TURN_POST_SETTLE_MS 150
-// Laju putar terukur: 90 derajat ~1000 ms, 180 derajat ~1600 ms -> ~100 derajat/s.
-#define TURN_RATE_DEG_S 100.0f
+// Laju putar terukur: 90 derajat ~1000 ms, 180 derajat ~1600 ms -> ~100
+// derajat/s. Estimasi ulang setelah duty dinaikkan: ~110 derajat/s. Ukur ulang
+// dengan 'kiri'/'balik' lalu 'cal rate' karena timing masa buta memakai nilai
+// ini.
+#define TURN_RATE_DEG_S 110.0f
 
 // Putaran mencari garis. Masa buta = sudut yang harus dilewati sebelum garis
 // boleh dianggap "garis keluar", supaya garis datang dan cabang dekat node tidak
 // menghentikan putaran prematur. 50 derajat ~500 ms, 100 derajat ~1000 ms.
 #define TURN_BLIND_90_DEG 50.0f
 #define TURN_BLIND_UTURN_DEG 100.0f
-// Sesudah masa buta + ini, putaran diperlambat sambil terus mencari.
-#define TURN_SEARCH_SLOW_AFTER_MS 600
+// Sesudah target + margin sudut ini, putaran diperlambat sambil terus mencari.
+// Margin harus positif supaya U-turn tidak diperlambat sebelum mencapai 180
+// derajat; dengan margin tetap dari akhir masa buta, U-turn kehabisan tenaga
+// di sekitar 160 derajat.
+#define TURN_SEARCH_SLOW_MARGIN_DEG 20.0f
 // Batas pencarian: sudut target + satu putaran penuh. Bila garis tetap tidak
 // terlihat, robot berhenti menghadap target (bukan berhenti di sudut acak).
 #define TURN_SEARCH_EXTRA_DEG 360.0f
-#define TURN_SEARCH_DUTY 195 // tetap di atas MOTOR_MIN_DUTY
-#define TURN_LINE_RUNS 3     // sampel tengah berturut-turut = garis pasti
+#define TURN_LINE_RUNS 3 // sampel tengah berturut-turut = garis pasti
 #define TURN_SAMPLE_MS 10
 
-// Kecepatan ground acuan pada duty line follower (LINE_PID_BASE_SPEED=215).
-// Diukur dengan 'maju 500' vs 'maju 1000' lalu 'cal aspeed': 560 mm/s. Nilai
-// default ini penting karena kalibrasi runtime tidak disimpan ke NVS.
-#define APPROACH_SPEED_MM_S 560.0f
+// Kecepatan ground acuan pada duty line follower (LINE_PID_BASE_SPEED=235).
+// Diukur 560 mm/s pada duty 215; karena base naik ~9%, default diskalakan ke
+// ~610 mm/s sebagai perkiraan. WAJIB diukur ulang dengan 'maju 500'/'maju 1000'
+// lalu 'cal aspeed': kalau terlalu tinggi robot berhenti sebelum node, kalau
+// terlalu rendah robot melewati node.
+#define APPROACH_SPEED_MM_S 610.0f
 // Jarak luncur selama rem dinamis. Motor berhenti dalam MOTOR_BRAKE_MS, dan
 // selama itu robot masih bergerak maju; jarak ini dikurangkan dari approach
 // supaya poros berhenti di node, bukan setelahnya. Ukur ulang lewat 'cal brake'.
-// 560 mm/s yang melambat linier ke 0 dalam 150 ms menempuh ~42 mm; 45 mm dipilih
-// sedikit lebih besar dari perkiraan itu agar sisa error cenderung kurang-putar
+// 610 mm/s yang melambat linier ke 0 dalam 150 ms menempuh ~46 mm; 45 mm dipilih
+// mendekati perkiraan itu agar sisa error kecil dan cenderung kurang-putar
 // (mudah dikoreksi PID), bukan lebih-putar yang membuat garis keluar sulit
 // ditemukan busur sensor tengah.
 #define APPROACH_BRAKE_MM 45.0f
@@ -312,9 +321,11 @@ bool motor_turn_to_heading(dir_t target_dir) {
     const bool uturn = (delta == 2);
     const int spin = turn_spin(delta);
     const int fast = uturn ? s_cal.turn_speed_uturn : s_cal.turn_speed_90;
+    const int turn_ms = (int)(((float)turn_degrees(delta) * 1000.0f / s_cal.turn_rate_deg_s) + 0.5f);
     const float blind_deg = uturn ? TURN_BLIND_UTURN_DEG : TURN_BLIND_90_DEG;
     const int blind_ms = (int)((blind_deg * 1000.0f / s_cal.turn_rate_deg_s) + 0.5f);
-    const int slow_at_ms = blind_ms + TURN_SEARCH_SLOW_AFTER_MS;
+    const int slow_margin_ms = (int)((TURN_SEARCH_SLOW_MARGIN_DEG * 1000.0f / s_cal.turn_rate_deg_s) + 0.5f);
+    const int slow_at_ms = turn_ms + slow_margin_ms;
     const int hard_ms =
         (int)((((float)turn_degrees(delta) + TURN_SEARCH_EXTRA_DEG) * 1000.0f / s_cal.turn_rate_deg_s) + 0.5f);
 
@@ -348,8 +359,14 @@ bool motor_turn_to_heading(dir_t target_dir) {
         }
         if (!slowed && elapsed >= slow_at_ms) {
             slowed = true;
-            motor_set_speed(spin * TURN_SEARCH_DUTY, -spin * TURN_SEARCH_DUTY);
-            ESP_LOGW(TAG, "Garis belum terlihat setelah %d ms, memperlambat pencarian", (int)elapsed);
+            // Perlambatan ikut duty putar aktif, bukan angka tetap, supaya tetap
+            // bertenaga saat body berbeban. Minimum 20 di atas ambang gesek.
+            int slow = (fast * 9) / 10;
+            if (slow < MOTOR_MIN_DUTY + 20) {
+                slow = MOTOR_MIN_DUTY + 20;
+            }
+            motor_set_speed(spin * slow, -spin * slow);
+            ESP_LOGW(TAG, "Garis belum terlihat setelah %d ms, memperlambat pencarian ke duty %d", (int)elapsed, slow);
         }
         vTaskDelay(pdMS_TO_TICKS(TURN_SAMPLE_MS));
     }

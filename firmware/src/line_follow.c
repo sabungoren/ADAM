@@ -3,9 +3,15 @@
 #include "esp_log.h"
 #include "motor.h"
 #include "sensors.h"
+#include <stddef.h>
 #include <stdint.h>
 
 static const char* TAG = "linef";
+
+// Tuning duty aktif; default dari konstanta compile-time, dapat diubah runtime
+// lewat console ('cal base'/'cal min') untuk body yang lebih berat.
+static int s_base_duty = LINE_PID_BASE_SPEED;
+static int s_min_duty = MOTOR_MIN_DUTY;
 
 // Error garis berbobot dari posisi sensor aktif.
 // @return error -1..1 (posisi sensor -2..+2, dinormalisasi dengan 2).
@@ -29,11 +35,11 @@ static float line_error(const int line[SENSORS_LINE_COUNT], float fallback) {
 // Output kemudi PID diferensial.
 // steer positif = koreksi ke kanan (roda kiri lebih cepat).
 static int line_steer(float error, float previous_error) {
-    const int limit = LINE_PID_BASE_SPEED - MOTOR_MIN_DUTY;
+    const int limit = s_base_duty - s_min_duty;
     int steer = (int)(LINE_PID_KP * error + LINE_PID_KD * (error - previous_error));
 
     // Jangan pernah menurunkan roda yang lebih lambat sampai di bawah duty
-    // minimum: di bawah MOTOR_MIN_DUTY roda berhenti berputar (gesekan statis),
+    // minimum: di bawah ambang itu roda berhenti berputar (gesekan statis),
     // bukan melambat, sehingga koreksi berubah dari "membelok" menjadi "pivot".
     if (steer > limit) {
         steer = limit;
@@ -50,6 +56,29 @@ void line_follower_reset(line_follower_t* follower) {
     follower->center_blank_since_ms = -1;
     follower->blind_until_ms = 0;
     follower->last_pattern = -1;
+}
+
+bool line_follower_set_tuning(int base_duty, int min_duty) {
+    if (base_duty <= 0 || base_duty > MOTOR_SPEED_MAX || min_duty < 0 || min_duty >= base_duty) {
+        return false;
+    }
+    s_base_duty = base_duty;
+    s_min_duty = min_duty;
+    return true;
+}
+
+void line_follower_get_tuning(int* base_duty, int* min_duty) {
+    if (base_duty != NULL) {
+        *base_duty = s_base_duty;
+    }
+    if (min_duty != NULL) {
+        *min_duty = s_min_duty;
+    }
+}
+
+void line_follower_reset_tuning(void) {
+    s_base_duty = LINE_PID_BASE_SPEED;
+    s_min_duty = MOTOR_MIN_DUTY;
 }
 
 void line_follower_arm_blind(line_follower_t* follower, int64_t now) {
@@ -85,8 +114,8 @@ bool line_follower_line_present(line_follower_t* follower, int pattern, int64_t 
 }
 
 void line_follower_hold(line_follower_t* follower, int* left_duty, int* right_duty) {
-    *left_duty = LINE_PID_BASE_SPEED;
-    *right_duty = LINE_PID_BASE_SPEED;
+    *left_duty = s_base_duty;
+    *right_duty = s_base_duty;
     follower->last_error = 0.0f;
 }
 
@@ -99,7 +128,7 @@ void line_follower_step(line_follower_t* follower, const int line[SENSORS_LINE_C
 
     // Garis hanya terlihat sensor samping: robot berada di samping garis atau
     // menyeberanginya dengan sudut besar. Diferensial PID terbatas
-    // (base 215 - ambang gesek 175 = +/-40) tidak cukup mengoreksi sudut besar
+    // (base 235 - ambang gesek 190 = +/-45) tidak cukup mengoreksi sudut besar
     // sebelum garis keluar dari pandangan, jadi putar di tempat ke arah garis
     // sampai sensor tengah menemukannya kembali.
     if (!seen_center && (seen_left != seen_right)) {
@@ -126,8 +155,8 @@ void line_follower_step(line_follower_t* follower, const int line[SENSORS_LINE_C
     // steer positif = koreksi ke kanan, jadi roda kiri harus lebih cepat dan
     // roda kanan lebih lambat. Tanda ini menentukan arah umpan balik: bila
     // dibalik, garis di kiri justru membuat robot menjauh.
-    *left_duty = LINE_PID_BASE_SPEED + steer;
-    *right_duty = LINE_PID_BASE_SPEED - steer;
+    *left_duty = s_base_duty + steer;
+    *right_duty = s_base_duty - steer;
 
     // Jejak perubahan pola: satu-satunya cara memastikan sensor samping ikut
     // membaca saat robot melenceng. Kalau pola tidak pernah berubah dari 010,

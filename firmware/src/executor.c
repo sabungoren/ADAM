@@ -357,6 +357,37 @@ static bool move_begin_step(void) {
     return true;
 }
 
+// Home (node A) selalu diparkir menghadap utara. Bila graf punya edge dari Home
+// ke utara, garisnya benar-benar ada di lantai, sehingga putaran bisa memakai
+// closed-loop yang sama dengan node lain (berhenti saat sensor tengah melihat
+// garis) dan tidak bergantung pada durasi yang meleset saat body berbeban.
+// Bila tidak ada edge utara, tidak ada garis yang bisa ditemukan dan pencarian
+// hanya memutar satu lingkaran penuh, jadi pakai putaran terkalibrasi.
+static void face_north_at_home(void) {
+    const uint8_t* edges = NULL;
+    bool north_edge = false;
+    if (graph_get(&edges)) {
+        for (size_t n = 1; n < GRAPH_NODE_COUNT_MAX; n++) {
+            const uint8_t edge = edges[n]; // Home = node 0, indeks = 0 * GRAPH_NODE_COUNT_MAX + n.
+            if (EDGE_WEIGHT(edge) != NO_EDGE && (int)EDGE_DIR(edge) == (int)DIR_NORTH) {
+                north_edge = true;
+                break;
+            }
+        }
+    }
+
+    if (!north_edge) {
+        ESP_LOGI(TAG, "Home tanpa edge utara: putar terkalibrasi ke utara");
+        motor_face_heading(DIR_NORTH);
+        return;
+    }
+
+    ESP_LOGI(TAG, "Home punya edge utara: putar sampai garis terlihat");
+    if (!motor_turn_to_heading(DIR_NORTH)) {
+        ESP_LOGW(TAG, "Garis utara di Home tidak ditemukan; robot tetap menghadap utara");
+    }
+}
+
 // Satu iterasi MOVING: PID, deteksi node, LINE_LOST, timeout.
 static void moving_tick(void) {
     int line[SENSORS_LINE_COUNT];
@@ -445,10 +476,10 @@ static void moving_tick(void) {
     path_resolver_set_current(to);
     s_step_index++;
 
-    // Home (node A): hadap utara kembali. Di sini tidak ada edge baru untuk
-    // diikuti, jadi putar tanpa mencari garis.
+    // Home (node A): hadap utara kembali. Bila ada edge utara, putaran mencari
+    // garis seperti node lain; kalau tidak ada, putar terkalibrasi saja.
     if (to == 0) {
-        motor_face_heading(DIR_NORTH);
+        face_north_at_home();
     }
 
     if (s_step_index >= s_nav_path.len) {
@@ -499,7 +530,7 @@ static void idle_tick(void) {
     if (s_nav_path.len == 1) {
         if (s_nav_path.job.internal) {
             // Parkir otomatis saat sudah berada di Home: tanpa dwell, langsung kembali ke IDLE.
-            motor_face_heading(DIR_NORTH);
+            face_north_at_home();
             publish_state(path_resolver_current(), POS_NEXT_NONE, ADAM_STATUS_IDLE);
             s_state = STATE_IDLE;
             ESP_LOGI(TAG, "Auto-park: already on home, back to IDLE");

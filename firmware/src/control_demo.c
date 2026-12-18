@@ -1,40 +1,40 @@
 #ifdef ADAM_CONTROL_DEMO
 
-#include "control_demo.h"
+#    include "control_demo.h"
 
-#include "driver/gpio.h"
-#include "driver/ledc.h"
-#include "dwell.h"
-#include "esp_err.h"
-#include "esp_log.h"
-#include "esp_timer.h"
-#include "freertos/FreeRTOS.h"
-#include "freertos/projdefs.h"
-#include "freertos/task.h"
-#include "freertos/timers.h"
-#include "line_follow.h"
-#include "motor.h"
-#include "node_detector.h"
-#include "robot_geometry.h"
-#include "sensors.h"
-#include "time_util.h"
-#include <inttypes.h>
-#include <limits.h>
-#include <stdbool.h>
-#include <stddef.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-#include <strings.h>
+#    include "driver/gpio.h"
+#    include "driver/ledc.h"
+#    include "dwell.h"
+#    include "esp_err.h"
+#    include "esp_log.h"
+#    include "esp_timer.h"
+#    include "freertos/FreeRTOS.h"
+#    include "freertos/projdefs.h"
+#    include "freertos/task.h"
+#    include "freertos/timers.h"
+#    include "line_follow.h"
+#    include "motor.h"
+#    include "node_detector.h"
+#    include "robot_geometry.h"
+#    include "sensors.h"
+#    include "time_util.h"
+#    include <inttypes.h>
+#    include <limits.h>
+#    include <stdbool.h>
+#    include <stddef.h>
+#    include <stdio.h>
+#    include <stdlib.h>
+#    include <string.h>
+#    include <strings.h>
 
 static const char* TAG = "control_demo";
 
-#define DEMO_LINE_MAX 128
+#    define DEMO_LINE_MAX 128
 // Duty default untuk 'maju'/'mundur' tanpa argumen. Harus di atas
-// MOTOR_MIN_DUTY (175) agar robot benar-benar bergerak, bukan sekadar berdegung.
-#define DEMO_SPEED_DEFAULT 215
+// MOTOR_MIN_DUTY (190) agar robot benar-benar bergerak, bukan sekadar berdegung.
+#    define DEMO_SPEED_DEFAULT 235
 // 'ikut' berhenti di node kedua: node pertama dibelok kiri, node kedua tujuan akhir.
-#define DEMO_NODE_STOP 2
+#    define DEMO_NODE_STOP 2
 
 // Gerakan maju/mundur dihentikan otomatis oleh timer satu kali, sehingga
 // console tetap bisa menerima "stop" kapan saja.
@@ -43,7 +43,7 @@ static volatile TickType_t s_stop_tick; // 0 = tidak ada gerakan aktif.
 static volatile bool s_turning;         // true saat manuver putar berjalan.
 static int s_drive_speed = DEMO_SPEED_DEFAULT;
 
-static volatile bool s_line_follow = false;      // true saat mode ikuti garis aktif.
+static volatile bool s_line_follow = false;       // true saat mode ikuti garis aktif.
 static volatile bool s_line_task_running = false; // cegah dua task ikuti garis.
 static int s_line_duration_ms = 0;                // 0 = sampai node atau 'stop'.
 
@@ -71,6 +71,10 @@ static void print_calibration(void) {
              "Geometri: adist=%.1f mm brake=%.1f mm -> drive=%.1f mm aspeed=%.1f mm/s -> approach=%d ms | mlen=%.1f mm",
              cal.approach_distance_mm, cal.approach_brake_mm, cal.approach_distance_mm - cal.approach_brake_mm,
              cal.approach_speed_mm_s, motor_approach_ms(&cal), cal.marker_len_mm);
+    int base_duty;
+    int min_duty;
+    line_follower_get_tuning(&base_duty, &min_duty);
+    ESP_LOGI(TAG, "Line: base=%d min=%d -> kemudi maks +/-%d", base_duty, min_duty, base_duty - min_duty);
 }
 
 // Cetak dimensi robot dan marker dari robot_geometry.h (konstanta compile-time).
@@ -89,7 +93,7 @@ static void print_help(void) {
     ESP_LOGI(TAG, "  kiri | kanan | balik                  - belok manual (tanpa mencari garis)");
     ESP_LOGI(TAG, "  ikut [durasi_ms]                      - ikuti garis: belok kiri di node 1, berhenti di node 2");
     ESP_LOGI(TAG, "  stop | status | heading | speed <duty> | io");
-    ESP_LOGI(TAG, "  cal [s90|su|rate|pre|post|adist|brake|aspeed|mlen] <nilai> | cal reset | cal");
+    ESP_LOGI(TAG, "  cal [s90|su|rate|pre|post|adist|brake|aspeed|mlen|base|min] <nilai> | cal reset | cal");
     ESP_LOGI(TAG, "  dim                                  - cetak dimensi robot & marker (robot_geometry.h)");
     ESP_LOGI(TAG, "  servo [open|close|test|pin|<0-%d>]      - servo: open=%d, close=%d, test=sweep, pin=ukur pulsa",
              DWELL_SERVO_RANGE_DEG, DWELL_SERVO_OPEN_DEG, DWELL_SERVO_CLOSE_DEG);
@@ -333,8 +337,7 @@ static void handle_status(void) {
         }
     }
     const char* state = remaining_ms > 0 ? "JALAN" : "DIAM";
-    ESP_LOGI(TAG, "Motor: %s, sisa %" PRId64 " ms, heading %s", state, remaining_ms,
-             STR_DIR[motor_get_heading()]);
+    ESP_LOGI(TAG, "Motor: %s, sisa %" PRId64 " ms, heading %s", state, remaining_ms, STR_DIR[motor_get_heading()]);
 }
 
 static void handle_cal(const char* field, const char* value) {
@@ -344,13 +347,33 @@ static void handle_cal(const char* field, const char* value) {
     }
     if (strcasecmp(field, "reset") == 0) {
         motor_reset_calibration();
+        line_follower_reset_tuning();
         print_calibration();
         return;
     }
 
     float number;
     if (value == NULL || !parse_float(value, &number)) {
-        ESP_LOGE(TAG, "Format: cal <s90|su|rate|pre|post|adist|brake|aspeed|mlen> <nilai> | cal reset");
+        ESP_LOGE(TAG, "Format: cal <s90|su|rate|pre|post|adist|brake|aspeed|mlen|base|min> <nilai> | cal reset");
+        return;
+    }
+
+    // Tuning duty line follower dipisah dari motor_calibration_t karena hanya
+    // dipakai line_follow.c; tangani sebelum blok kalibrasi motor di bawah.
+    if (strcasecmp(field, "base") == 0 || strcasecmp(field, "min") == 0) {
+        int base_duty;
+        int min_duty;
+        line_follower_get_tuning(&base_duty, &min_duty);
+        if (strcasecmp(field, "base") == 0) {
+            base_duty = (int)number;
+        } else {
+            min_duty = (int)number;
+        }
+        if (!line_follower_set_tuning(base_duty, min_duty)) {
+            ESP_LOGE(TAG, "Line tuning tidak valid: 0 <= min < base <= %d", MOTOR_SPEED_MAX);
+            return;
+        }
+        print_calibration();
         return;
     }
 
@@ -545,8 +568,10 @@ static void handle_transit(const char* arg, const char* arg_duty) {
     det.wait_clear = false; // uji manual: jangan tahan deteksi di node keberangkatan.
 
     if (duty > 0) {
-        if (duty < MOTOR_MIN_DUTY) {
-            ESP_LOGW(TAG, "Duty %d di bawah minimum %d; robot mungkin tidak bergerak", duty, MOTOR_MIN_DUTY);
+        int min_duty;
+        line_follower_get_tuning(NULL, &min_duty);
+        if (duty < min_duty) {
+            ESP_LOGW(TAG, "Duty %d di bawah minimum %d; robot mungkin tidak bergerak", duty, min_duty);
         }
         ESP_LOGI(TAG, "Transit %d ms, maju duty %d (start/stop sinkron)", duration_ms, duty);
         motor_set_speed(duty, duty);

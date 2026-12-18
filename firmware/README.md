@@ -191,15 +191,15 @@ Saat boot, motor **tidak bergerak** dan servo **tertutup**. Semua aksi dikirim s
 | Perintah | Fungsi |
 | :--- | :--- |
 | `help` | Daftar perintah. |
-| `maju <ms> [duty]` / `mundur <ms> [duty]` | Jalan selama `<ms>` lalu berhenti otomatis; duty default 215 (di atas ambang gesekan 175). Contoh: `maju 100 180`. |
+| `maju <ms> [duty]` / `mundur <ms> [duty]` | Jalan selama `<ms>` lalu berhenti otomatis; duty default 235 (di atas ambang gesekan berbeban 190). Contoh: `maju 100 200`. |
 | `kiri` / `kanan` / `balik` | Belok manual kiri 90°, kanan 90°, balik 180° tanpa mencari garis, memakai laju putar `rate` dari `motor.c`. |
 | `ikut [durasi_ms]` | Ikuti garis dengan PID yang sama seperti executor. Saat node pertama terdeteksi (penanda hijau TCS3200 - satu-satunya pemicu), robot menunggu approach berbasis jarak, berhenti, lalu berputar kiri sampai garis berikutnya terlihat; di **node kedua** robot berhenti tanpa belok. Garis yang hilang tanpa penanda adalah kegagalan nyata dan menghentikan mode ini. Tanpa argumen berjalan sampai node kedua atau `stop`; dengan argumen berhenti otomatis setelah `<durasi_ms>`. |
 | `stop` | Hentikan motor dan batalkan auto-stop. |
 | `status` / `heading` | Lihat keadaan motor dan arah hadap (`DIR_NORTH`, dll). |
 | `speed <duty>` | Ubah duty default untuk `maju`/`mundur`. |
 | `cal` | Tampilkan kalibrasi aktif. |
-| `cal <field> <nilai>` | Ubah kalibrasi saat runtime: `s90`, `su` (duty belok 90°/180°), `rate` (laju putar, derajat/detik), `pre`, `post` (jeda sebelum/sesudah belok, ms), `adist` (jarak penanda-enter ke node, mm), `brake` (jarak luncur saat rem, mm), `aspeed` (kecepatan ground, mm/s), `mlen` (L_eff hijau, mm). |
-| `cal reset` | Kembalikan kalibrasi ke nilai default di `motor.c`. |
+| `cal <field> <nilai>` | Ubah kalibrasi saat runtime: `s90`, `su` (duty belok 90°/180°), `rate` (laju putar, derajat/detik), `pre`, `post` (jeda sebelum/sesudah belok, ms), `adist` (jarak penanda-enter ke node, mm), `brake` (jarak luncur saat rem, mm), `aspeed` (kecepatan ground, mm/s), `mlen` (L_eff hijau, mm), `base` (duty dasar line follower), `min` (duty minimum roda yang diperlambat PID). |
+| `cal reset` | Kembalikan kalibrasi motor dan tuning line follower ke default di `motor.c` / `line_follow.h`. |
 | `servo` | Tampilkan status servo: sudut aktif, duty PWM yang sedang aktif di hardware, lebar pulsa (µs), dan frekuensi timer LEDC. |
 | `servo open` / `servo close` | Buka (90°) atau tutup (0°) tutup tempat sampah; sudut diambil dari `DWELL_SERVO_OPEN_DEG` dan `DWELL_SERVO_CLOSE_DEG` di `dwell.h`. |
 | `servo test` | Sweep penuh 0° → 180° → 0° (10° tiap 30 ms) lalu kembali tertutup; memblokir console sekitar 1 detik. Untuk memverifikasi servo benar-benar bergerak. |
@@ -212,9 +212,11 @@ Saat boot, motor **tidak bergerak** dan servo **tertutup**. Semua aksi dikirim s
 
 Nilai yang diubah dengan `cal` hanya berlaku sampai board di-reset. `kiri`/`kanan`/`balik` memakai `s90`/`su` bersama `rate` (laju putar terukur). Firmware navigasi dan mode `ikut` memakai approach berbasis jarak: `(adist - brake)` adalah jarak yang benar-benar ditempuh sebelum rem, lalu dibagi `aspeed` (kecepatan ground hasil kalibrasi) menjadi durasi; sesudah itu rem dinamis menghentikan robot tepat di pusat node. Tanpa pengurangan `brake`, poros berhenti puluhan milimeter melewati node dan putaran berhenti miring. Saat jendela approach aktif, batas `LINE_LOST` (500 ms) otomatis ditambah sebesar durasi approach, sehingga timeout garis hilang selalu lebih besar daripada durasi approach. Mode `ikut` memakai sensor garis dan penanda hijau sungguhan, jadi kedua sensor harus terpasang.
 
-Saat garis hanya terlihat sensor samping (sensor tengah kosong), line follower berputar di tempat ke arah garis sampai sensor tengah menemukannya lagi. Diferensial PID hanya +/-40 duty sehingga tidak mampu mengoreksi kemiringan besar sebelum garis keluar dari pandangan; pivot inilah yang menyelamatkan robot sesudah putaran yang sedikit meleset.
+Saat garis hanya terlihat sensor samping (sensor tengah kosong), line follower berputar di tempat ke arah garis sampai sensor tengah menemukannya lagi. Diferensial PID hanya +/-45 duty sehingga tidak mampu mengoreksi kemiringan besar sebelum garis keluar dari pandangan; pivot inilah yang menyelamatkan robot sesudah putaran yang sedikit meleset.
 
-Setelah mendapat nilai yang pas, hardcode kembali konstanta `TURN_SPEED_90`, `TURN_SPEED_UTURN`, `TURN_RATE_DEG_S`, `TURN_PRE_SETTLE_MS`, `TURN_POST_SETTLE_MS`, `APPROACH_SPEED_MM_S`, `APPROACH_BRAKE_MM`, `LINE_PIVOT_DUTY`, dan `MARKER_L_EFF_MM` di `firmware/src/motor.c` / `line_follow.h` / `robot_geometry.h`.
+Untuk body berbeban lebih berat, naikkan `cal base` dan `cal min` bersamaan (jaga `base - min` sekitar 40-50) supaya roda dalam tidak berhenti saat PID mengoreksi. Default sekarang `base=235`, `min=190` (kemudi maks +/-45), `s90=245`, `su=255`, dengan `aspeed` 610 mm/s sebagai estimasi turunan duty baru. Setelah `base` berubah, ukur ulang `aspeed` karena approach dihitung dari kecepatan ground. Untuk putaran di tempat yang terasa lemah, naikkan `cal s90`/`cal su`, lalu ukur ulang `cal rate` karena laju putar ikut berubah (default `rate` 110 derajat/s adalah estimasi setelah duty naik).
+
+Setelah mendapat nilai yang pas, hardcode kembali konstanta `TURN_SPEED_90`, `TURN_SPEED_UTURN`, `TURN_RATE_DEG_S`, `TURN_PRE_SETTLE_MS`, `TURN_POST_SETTLE_MS`, `APPROACH_SPEED_MM_S`, `APPROACH_BRAKE_MM`, `LINE_PIVOT_DUTY`, `MARKER_L_EFF_MM`, `LINE_PID_BASE_SPEED`, dan `MOTOR_MIN_DUTY` di `firmware/src/motor.c` / `line_follow.h` / `robot_geometry.h` / `motor.h`.
 
 Untuk mengubah `adist`, gunakan `dim`: nilai turunannya berasal dari geometri body (`ROBOT_D_TCS_MM`) dan ukuran penanda (`MARKER_HALF_MM`), bukan angka bebas.
 

@@ -22,10 +22,12 @@
 
 // Duty minimum agar roda benar-benar berputar. Di bawah nilai ini motor hanya
 // berdengung: torsi tidak cukup melawan gesekan statis gearbox + drop tegangan
-// L298N (~1,4-2 V). Diukur di lapangan: robot mulai bergerak sekitar duty 170,
-// jadi ambang dipasang 175 supaya ada margin. Nilai ini harus lebih rendah dari
-// LINE_PID_BASE_SPEED, kalau tidak roda yang dikoreksi akan berhenti berputar.
-#define MOTOR_MIN_DUTY 175
+// L298N (~1,4-2 V). Diukur di lapangan tanpa beban: robot mulai bergerak
+// sekitar duty 170. Body lengkap menambah gesekan statis, jadi ambang dinaikkan
+// ke 190 supaya roda yang diperlambat PID tetap menggelinding saat berbeban.
+// Nilai ini harus lebih rendah dari LINE_PID_BASE_SPEED, kalau tidak roda yang
+// dikoreksi akan berhenti berputar.
+#define MOTOR_MIN_DUTY 190
 
 // Durasi rem dinamis sebelum menyatakan robot berhenti (ms). Roda tidak
 // langsung berhenti saat PWM dimatikan; tanpa rem ini robot meluncur melewati
@@ -104,8 +106,8 @@ dir_t motor_get_heading(void);
 bool motor_turn_to_heading(dir_t target_dir);
 
 // Menghadapkan robot ke arah tujuan tanpa mencari garis, memakai laju putar
-// terkalibrasi. Dipakai untuk parkir di Home dan reset admin, saat tidak ada
-// garis keluar yang dapat diandalkan. Memblokir.
+// terkalibrasi. Dipakai untuk reset admin dan fallback parkir di Home saat graf
+// tidak punya edge utara (tidak ada garis yang bisa ditemukan). Memblokir.
 void motor_face_heading(dir_t target_dir);
 
 #endif
