@@ -1,6 +1,6 @@
-# Firmware A.D.A.M
+# Firmware ADAM
 
-Firmware ESP32 untuk robot A.D.A.M, dibangun dengan **PlatformIO + ESP-IDF**. Semua perintah di bawah dijalankan dari folder `firmware/`.
+Firmware ESP32 untuk robot ADAM, dibangun dengan **PlatformIO + ESP-IDF**. Seluruh perintah dalam dokumen ini dijalankan dari direktori `firmware/`.
 
 ## Prasyarat
 
@@ -15,13 +15,13 @@ Cek board dan port yang terdeteksi:
 pio device list
 ```
 
-Semua perintah di bawah memakai PlatformIO Core CLI (`pio`). Jika memakai ekstensi PlatformIO di VS Code tanpa `pio` di `PATH`, jalankan perintah dari terminal PlatformIO, atau gunakan tombol **Build/Upload/Monitor** di panel **Project Tasks**. Toolchain ESP-IDF dikelola PlatformIO, jadi tidak perlu mengatur `PATH` manual.
+Seluruh perintah di bawah memakai PlatformIO Core CLI (`pio`). Jika memakai ekstensi PlatformIO di VS Code tanpa `pio` di `PATH`, perintah dapat dijalankan dari terminal PlatformIO atau melalui tombol **Build/Upload/Monitor** di panel **Project Tasks**. Toolchain ESP-IDF dikelola oleh PlatformIO sehingga pengaturan `PATH` manual tidak diperlukan.
 
 ## Cara Menjalankan
 
 ### 1. Siapkan file kredensial
 
-`nvs_data.csv` tidak disimpan di Git. Untuk pertama kali, salin `nvs_data.csv.example` menjadi `nvs_data.csv` lewat file manager atau perintah sesuai OS:
+`nvs_data.csv` tidak disimpan di Git. Untuk inisialisasi, salin `nvs_data.csv.example` menjadi `nvs_data.csv` melalui file manager atau perintah sesuai sistem operasi:
 
 ```bash
 # Linux/macOS
@@ -31,7 +31,7 @@ cp nvs_data.csv.example nvs_data.csv
 copy nvs_data.csv.example nvs_data.csv
 ```
 
-Lalu isi kredensialnya.
+Kemudian isi kredensial pada file tersebut.
 
 Detail key dan cara memperbaruinya ada di bagian [Update Credentials](#update-credentials).
 
@@ -47,7 +47,7 @@ pio run -e default
 pio run -e default -t upload
 ```
 
-Target `upload` menulis bootloader, partition table, dan aplikasi. **NVS tidak ikut ditulis**, jadi board baru atau board yang baru di-erase juga perlu langkah berikut.
+Target `upload` menulis bootloader, partition table, dan aplikasi. **NVS tidak ikut ditulis**, sehingga board baru atau board yang baru dihapus memerlukan langkah berikutnya.
 
 ### 4. Flash kredensial ke NVS
 
@@ -65,11 +65,11 @@ pio run -e default -t upload
 pio run -e default -t upload_nvs_bin
 ```
 
-Setelah itu tekan tombol **EN/RST** pada board atau cabut-pasang USB agar firmware membaca kredensial yang baru.
+Setelah itu, tekan tombol **EN/RST** pada board atau sambungkan ulang USB agar firmware membaca kredensial terbaru.
 
 ### Port serial
 
-PlatformIO biasanya otomatis memilih port jika hanya ada satu board terhubung. Jika ada beberapa board, cek port yang tersedia lalu tambahkan opsinya:
+PlatformIO biasanya memilih port secara otomatis jika hanya satu board terhubung. Jika beberapa board terhubung, periksa port yang tersedia lalu tambahkan opsi berikut:
 
 ```bash
 pio device list
@@ -78,24 +78,24 @@ pio run -e default -t upload_nvs_bin --upload-port <PORT>
 pio device monitor -e default --port <PORT>
 ```
 
-Ganti `<PORT>` (tanpa tanda kurung) dengan port board. Contoh formatnya: `/dev/ttyUSB0` atau `/dev/ttyACM0` di Linux, `/dev/cu.usbserial-*` di macOS, dan `COM3` di Windows.
+Ganti `<PORT>` (tanpa tanda kurung) dengan port board. Contoh format: `/dev/ttyUSB0` atau `/dev/ttyACM0` di Linux, `/dev/cu.usbserial-*` di macOS, dan `COM3` di Windows.
 
 ## Cara Memonitor
 
-Monitor serial bawaan PlatformIO sudah memakai baudrate `115200` dan filter waktu dari `platformio.ini`:
+Monitor serial bawaan PlatformIO menggunakan baudrate `115200` dan filter waktu dari `platformio.ini`:
 
 ```bash
 pio device monitor -e default
 ```
 
-Jika ada lebih dari satu board, tentukan port seperti pada bagian [Port serial](#port-serial). Keluar dari monitor dengan `Ctrl+C`.
+Jika ada lebih dari satu board, tentukan port seperti pada bagian [Port serial](#port-serial). Monitor dihentikan dengan `Ctrl+C`.
 
-Log yang menandakan boot dan koneksi berhasil kira-kira seperti ini:
+Log yang menandakan boot dan koneksi berhasil adalah sebagai berikut:
 
 ```text
 I (...) main: Startup...
 I (...) wifi: Got IP: 192.168.1.10
-I (...) graph_fetch: Graph v1 installed: 676 bytes
+I (...) graph_fetch: graph v1 installed: 676 bytes
 I (...) mqtt: MQTT connected
 ```
 
@@ -106,7 +106,7 @@ E (...) wifi: No SSID in NVS - flash the NVS partition first
 E (...) mqtt: Failed to open NVS namespace mqtt: ESP_ERR_NVS_NOT_FOUND
 ```
 
-Setelah firmware online, telemetri robot juga bisa dilihat dari dashboard web gateway. Untuk debug tingkat firmware, gunakan monitor serial di atas.
+Setelah firmware online, telemetri robot dapat dilihat dari dashboard web gateway. Untuk pemeriksaan tingkat firmware, gunakan monitor serial di atas.
 
 ## Update Credentials
 
@@ -116,7 +116,7 @@ Semua kredensial disimpan di **NVS**, bukan di source code:
 - URI, username, dan password broker MQTT
 - URL gateway untuk mengunduh graf
 
-File yang diedit adalah `nvs_data.csv` (gitignored). Jangan mengubah nama key, namespace, tipe, atau encoding pada baris yang sudah ada.
+File yang diedit adalah `nvs_data.csv` (gitignored). Nama key, namespace, tipe, dan encoding pada baris yang sudah ada tidak boleh diubah.
 
 ### Key yang perlu diisi
 
@@ -124,17 +124,17 @@ File yang diedit adalah `nvs_data.csv` (gitignored). Jangan mengubah nama key, n
 | :--- | :--- |
 | `sta.ssid` | SSID WiFi |
 | `sta.pswd` | Password WiFi |
-| `mqtt.uri` | URI broker, misalnya `wss://adam.example.com/mqtt` atau `mqtts://vps.example.com:8883` |
+| `mqtt.uri` | URI broker, misalnya `wss://broker.example.invalid/mqtt` atau `mqtts://broker.example.invalid:8883` |
 | `mqtt.username` | Username MQTT robot |
 | `mqtt.password` | Password MQTT robot |
-| `server.url` | Base URL gateway, misalnya `https://adam.example.com` (tanpa `/graph.bin`) |
+| `server.url` | Base URL gateway, misalnya `https://gateway.example.invalid` (tanpa `/graph.bin`) |
 
 Catatan:
 
 - `server.url` hanya berisi base URL. Firmware menambahkan `/graph.bin` sendiri.
-- Panjang SSID maksimal 32 byte dan password WiFi maksimal 64 byte; jangan mengubah encoding `blob_sz_fill(32;0x00)` dan `blob_fill(64;0x00)`.
-- Nilai MQTT dan `server.url` dibaca sebagai string dengan buffer 256 byte, jadi jaga panjangnya di bawah 256 byte.
-- `nvs.net80211`, `mqtt`, dan `server` adalah nama namespace. Jangan menghapus barisnya.
+- Panjang SSID maksimal 32 byte dan password WiFi maksimal 64 byte; encoding `blob_sz_fill(32;0x00)` dan `blob_fill(64;0x00)` tidak boleh diubah.
+- Nilai MQTT dan `server.url` dibaca sebagai string dengan buffer 256 byte, sehingga panjangnya perlu dijaga di bawah 256 byte.
+- `nvs.net80211`, `mqtt`, dan `server` adalah nama namespace. Baris tersebut tidak boleh dihapus.
 
 ### Langkah update
 
@@ -152,13 +152,13 @@ Yang terjadi saat update:
 
 - Hanya partisi NVS yang ditimpa; firmware/aplikasi tidak berubah.
 - Upload firmware biasa (`pio run -t upload`) **tidak** mengubah kredensial.
-- Jika memakai image gabungan `firmware.merged.bin`, image tersebut berisi NVS dari `nvs_data.csv` saat `merge_bin` dijalankan. Jalankan ulang `merge_bin` setelah mengubah kredensial.
+- Jika memakai image gabungan `firmware.merged.bin`, image tersebut berisi NVS dari `nvs_data.csv` saat `merge_bin` dijalankan. `merge_bin` perlu dijalankan ulang setelah kredensial diubah.
 
 ## Target dan Environment
 
 ### Environment
 
-Semua environment mewarisi pengaturan dari bagian `[env]` di `platformio.ini`. File `sdkconfig.defaults` disalin otomatis menjadi `sdkconfig.<env>` saat build; file hasil salinan itu tidak perlu diedit manual.
+Semua environment mewarisi pengaturan dari bagian `[env]` di `platformio.ini`. File `sdkconfig.defaults` disalin otomatis menjadi `sdkconfig.<env>` saat build; file hasil salinan tidak perlu diedit secara manual.
 
 | Env | Build | Flag khusus | Kegunaan |
 | :--- | :--- | :--- | :--- |
@@ -180,8 +180,8 @@ pio run -e motor-demo -t upload
 Catatan perilaku mock:
 
 - `ADAM_SENSOR_MOCK` mensimulasikan sensor garis, marker warna, IR tangan, kapasitas sampah, dan baterai. Motor tetap memakai driver asli.
-- `ADAM_GRAPH_FALLBACK_DUMMY` hanya menjadi fallback. Firmware tetap mencoba WiFi dan `GET /graph.bin`; graf dummy baru dipakai jika WiFi tidak mendapat IP atau fetch gagal setelah 3 percobaan.
-- `debug` tetap membutuhkan WiFi dan broker MQTT untuk terhubung. Tanpa WiFi, robot hanya memakai graf dummy dan tidak bisa menerima perintah.
+- `ADAM_GRAPH_FALLBACK_DUMMY` hanya menjadi fallback. Firmware tetap mencoba WiFi dan `GET /graph.bin`; graf dummy digunakan hanya jika WiFi tidak mendapat IP atau fetch gagal setelah 3 percobaan.
+- `debug` tetap membutuhkan WiFi dan broker MQTT untuk terhubung. Tanpa WiFi, Robot hanya memakai graf dummy dan tidak dapat menerima perintah.
 
 ### Target dan Perintah PlatformIO
 
@@ -200,7 +200,7 @@ Contoh membuat image gabungan:
 pio run -e default -t merge_bin
 ```
 
-Hasilnya dapat di-flash penuh mulai alamat `0x0`. Gunakan `esptool` yang dikelola PlatformIO agar tidak bergantung pada lokasi instalasi di tiap OS:
+Hasilnya dapat di-flash penuh mulai alamat `0x0`. Gunakan `esptool` yang dikelola PlatformIO agar tidak bergantung pada lokasi instalasi di setiap sistem operasi:
 
 ```bash
 pio pkg exec --package "tool-esptoolpy" -- esptool.py --chip esp32 --port <PORT> --baud 460800 write_flash 0x0 .pio/build/default/firmware.merged.bin

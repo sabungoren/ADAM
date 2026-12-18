@@ -1,0 +1,11 @@
+# Node / Vite artifacts
+node_modules/
+dist/
+dist-ssr/
+.pnp
+.pnp.js
+*.local
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*

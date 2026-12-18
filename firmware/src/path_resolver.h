@@ -7,36 +7,36 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-// Max nodes per navigation path: a graph holds at most 26 labels 'A'..'Z'
-// (spec 02.1); a bigger graph is rejected by the Route Finder.
+// Jumlah node maksimum per path navigasi: graph menampung paling banyak 26 label 'A'..'Z';
+// graph yang lebih besar ditolak oleh Route Finder.
 #define NAV_MAX_NODES GRAPH_NODE_COUNT_MAX
 
-// One path ready to execute: node indexes ('A' = 0), its length and the job
-// behind it (an admin reset is also accepted while the status is ERROR)
+// Satu lintasan siap dieksekusi: indeks node ('A' = 0), panjangnya, dan job
+// yang terkait (reset admin juga diterima saat status ERROR).
 typedef struct {
     adam_job_t job;
     size_t path[NAV_MAX_NODES];
     size_t len;
 } nav_path_t;
 
-// Start the Route Finder task (Task Route Finder)
-// @return ESP_OK on success
+// Memulai tugas Route Finder (Task Route Finder).
+// @return ESP_OK jika berhasil.
 esp_err_t path_resolver_init(void);
 
-// Fetch the next queued path without blocking (Task Executor)
-// @param out the fetched path, valid only when true is returned
-// @return true when a path was fetched
+// Mengambil lintasan berikutnya dari queue tanpa memblokir (Task Executor).
+// @param out path yang diambil, valid hanya saat true dikembalikan.
+// @return true jika path berhasil diambil.
 bool path_resolver_get_nav(nav_path_t* out);
 
-// The Task Executor reports the real arrival on a node (the actual position
-// used for the next Dijkstra calculation, spec 07.2)
-// @param node confirmed node index (0 = 'A')
+// Task Executor melaporkan kedatangan nyata pada node (posisi aktual
+// yang digunakan untuk perhitungan Dijkstra berikutnya).
+// @param node indeks node yang terkonfirmasi (0 = 'A').
 void path_resolver_set_current(size_t node);
 
-// @return current confirmed node (0 = 'A')
+// @return node terkonfirmasi saat ini (0 = 'A').
 size_t path_resolver_current(void);
 
-// Flush the path queue (called by the Task Executor on LINE_LOST, spec 07.2)
+// Mengosongkan queue path (dipanggil oleh Task Executor saat LINE_LOST).
 void path_resolver_flush_paths(void);
 
-#endif // SRC_PATH_RESOLVER_H
+#endif

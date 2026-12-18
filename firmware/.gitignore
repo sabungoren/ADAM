@@ -6,8 +6,6 @@ __pycache__
 .ccls
 compile_commands.json
 *.bin
-# the SvelteKit route that serves the graph binary is not a build artifact
-!frontend/src/routes/graph.bin/
 .envrc
 *.old
 .cache

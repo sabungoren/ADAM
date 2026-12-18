@@ -18,12 +18,12 @@
 
 static const char* TAG = "motor";
 
-// Internal robot heading (spec 03.1): always north at boot and changed
-// only through motor_turn_to_heading()
+// arah hadap internal robot: selalu utara saat boot dan hanya berubah
+// melalui motor_turn_to_heading().
 static volatile dir_t s_heading = DIR_NORTH;
 
-// Turn calibration: speed and duration of the 90 degree turn, the 180
-// degree turn and the settle time before and after the maneuver.
+// Kalibrasi belokan: kecepatan dan durasi belokan 90 derajat, belokan 180
+// derajat, serta waktu stabilisasi sebelum dan sesudah manuver.
 #define TURN_SPEED_90 180
 #define TURN_SPEED_UTURN 185
 #define TURN_TIME_90_MS 420
@@ -31,17 +31,17 @@ static volatile dir_t s_heading = DIR_NORTH;
 #define TURN_PRE_SETTLE_MS 150
 #define TURN_POST_SETTLE_MS 150
 
-// Motor LEDC channels (one shared timer, 1 kHz, 8-bit)
+// Kanal LEDC motor (satu timer bersama, 1 kHz, 8-bit).
 #define MOTOR_LEDC_TIMER LEDC_TIMER_0
 #define MOTOR_LEDC_CH_LEFT LEDC_CHANNEL_0
 #define MOTOR_LEDC_CH_RIGHT LEDC_CHANNEL_1
 
-// Write a logic level on a motor output pin
+// Menulis level logika pada pin output motor.
 static void pin_write(int pin, int level) {
     gpio_set_level((gpio_num_t)pin, level);
 }
 
-// Drive a single wheel: set the direction pins from the speed sign, then the PWM duty
+// Menggerakkan satu roda: atur pin arah dari tanda kecepatan, lalu duty PWM.
 static void motor_drive(int in1, int in2, ledc_channel_t channel, int speed) {
     if (speed >= 0) {
         pin_write(in1, 1);
@@ -57,7 +57,7 @@ static void motor_drive(int in1, int in2, ledc_channel_t channel, int speed) {
 }
 
 esp_err_t motor_init(void) {
-    // L298N direction pins
+    // Pin arah L298N.
     const gpio_config_t dir_cfg = {
         .pin_bit_mask =
             (1ULL << MOTOR_PIN_IN1) | (1ULL << MOTOR_PIN_IN2) | (1ULL << MOTOR_PIN_IN3) | (1ULL << MOTOR_PIN_IN4),
@@ -68,7 +68,7 @@ esp_err_t motor_init(void) {
     };
     ESP_RETURN_ON_ERROR(gpio_config(&dir_cfg), TAG, "Motor GPIO failed");
 
-    // ENA/ENB PWM channels from a single timer (1kHz, 8-bit)
+    // Kanal PWM ENA/ENB dari satu timer (1 kHz, 8-bit).
     const ledc_timer_config_t timer = {
         .speed_mode = LEDC_LOW_SPEED_MODE,
         .timer_num = MOTOR_LEDC_TIMER,
@@ -111,7 +111,7 @@ esp_err_t motor_init(void) {
 }
 
 void motor_set_speed(int left, int right) {
-    // Clamp to the 8-bit duty range; the sign selects the direction
+    // Batasi ke rentang duty 8-bit; tanda menentukan arah.
     if (left > MOTOR_SPEED_MAX) {
         left = MOTOR_SPEED_MAX;
     }
@@ -147,25 +147,25 @@ dir_t motor_get_heading(void) {
 void motor_turn_to_heading(dir_t target_dir) {
     dir_t target = (dir_t)(target_dir & 0x03);
 
-    // Delta = (Target - Current) mod 4 (spec 03.2)
+    // Selisih arah = (arah tujuan - arah saat ini) mod 4.
     int delta = (target - s_heading + 4) % 4;
     if (delta == 0) {
-        return; // keep going straight
+        return; // arah sudah sesuai; robot tetap lurus.
     }
 
     motor_halt();
     vTaskDelay(pdMS_TO_TICKS(TURN_PRE_SETTLE_MS));
 
     if (delta == 1) {
-        // Turn right 90 degrees (new heading = (cur+1) mod 4)
+        // Belok kanan 90 derajat (arah baru = (arah saat ini + 1) mod 4)
         motor_set_speed(TURN_SPEED_90, -TURN_SPEED_90);
         vTaskDelay(pdMS_TO_TICKS(TURN_TIME_90_MS));
     } else if (delta == 2) {
-        // Turn around 180 degrees (U-Turn)
+        // Balik arah 180 derajat (putar balik)
         motor_set_speed(TURN_SPEED_UTURN, -TURN_SPEED_UTURN);
         vTaskDelay(pdMS_TO_TICKS(TURN_TIME_UTURN_MS));
     } else {
-        // Turn left 90 degrees (delta 3)
+        // Belok kiri 90 derajat (selisih 3)
         motor_set_speed(-TURN_SPEED_90, TURN_SPEED_90);
         vTaskDelay(pdMS_TO_TICKS(TURN_TIME_90_MS));
     }

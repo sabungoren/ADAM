@@ -5,39 +5,39 @@
 #include "graph.h"
 #include <stdint.h>
 
-// L298N motor driver pins (docs/08-pins.md)
-#define MOTOR_PIN_ENA 14 // PWM speed left
-#define MOTOR_PIN_IN1 27 // Left direction 1
-#define MOTOR_PIN_IN2 26 // Left direction 2
-#define MOTOR_PIN_ENB 32 // PWM speed right
-#define MOTOR_PIN_IN3 25 // Right direction 1
-#define MOTOR_PIN_IN4 33 // Right direction 2
+// Pin driver motor L298N.
+#define MOTOR_PIN_ENA 14 // PWM kecepatan roda kiri
+#define MOTOR_PIN_IN1 27 // direction roda kiri 1
+#define MOTOR_PIN_IN2 26 // direction roda kiri 2
+#define MOTOR_PIN_ENB 32 // PWM kecepatan roda kanan
+#define MOTOR_PIN_IN3 25 // direction roda kanan 1
+#define MOTOR_PIN_IN4 33 // direction roda kanan 2
 
 #define MOTOR_PWM_FREQ_HZ 1000
-#define MOTOR_PWM_RESOLUTION 8 // 8-bit (0 - 255)
+#define MOTOR_PWM_RESOLUTION 8 // Resolusi 8-bit (0 - 255).
 
-// Maximum PWM duty per wheel (matches the 8-bit resolution)
+// Duty PWM maksimum per roda (sesuai resolusi 8-bit).
 #define MOTOR_SPEED_MAX 255
 
-// Initialize the L298N direction pins and PWM channels, halt both wheels and
-// reset the heading to north (spec 03.1)
-// @return ESP_OK on success
+// Menginisialisasi pin arah L298N dan kanal PWM, menghentikan kedua roda, dan
+// mengatur arah hadap ke utara.
+// @return ESP_OK jika berhasil.
 esp_err_t motor_init(void);
 
-// Set the speed of each wheel
-// @param left left wheel speed, -255..255 (negative = backward)
-// @param right right wheel speed, -255..255 (negative = backward)
+// Mengatur kecepatan tiap roda.
+// @param left kecepatan roda kiri, -255..255 (negatif = mundur).
+// @param right kecepatan roda kanan, -255..255 (negatif = mundur).
 void motor_set_speed(int left, int right);
 
-// Stop immediately (all direction pins low + duty 0)
+// Berhenti segera (semua pin arah low + duty 0).
 void motor_halt(void);
 
-// @return current motor heading
+// @return arah hadap motor saat ini.
 dir_t motor_get_heading(void);
 
-// Turn the robot on the spot until it faces the target heading (spec 03.2).
-// Blocking: the robot stays in place while turning.
-// @param target_dir heading to face
+// Memutar robot di tempat sampai menghadap arah tujuan.
+// Pemanggilan ini memblokir: robot tetap di tempat selama berputar.
+// @param target_dir arah hadap tujuan.
 void motor_turn_to_heading(dir_t target_dir);
 
-#endif // SRC_MOTOR_H
+#endif

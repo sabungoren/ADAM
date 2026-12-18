@@ -9,7 +9,7 @@ PROJECT_DIR = env.subst("$PROJECT_DIR")
 MERGED_BIN = Path(BUILD_DIR) / "firmware.merged.bin"
 NVS_BIN = Path(BUILD_DIR) / "nvs_data.bin"
 
-# Same CSV that scripts/nvs-gen.py generates the image from.
+# CSV yang sama yang digunakan scripts/nvs-gen.py untuk menghasilkan image.
 CSV_FILE = Path(PROJECT_DIR) / "nvs_data.csv"
 
 
@@ -47,9 +47,9 @@ def get_nvs_offset():
 def merge_firmware(source, target, env):
     board = env.BoardConfig()
 
-    # The NVS image is a source of this target, so SCons builds it (through
-    # scripts/nvs-gen.py) before running this action. Fail loudly instead of
-    # merging a stale/missing image if that dependency ever gets detached.
+    # Image NVS adalah sumber target ini, sehingga SCons membangunnya (melalui
+    # scripts/nvs-gen.py) sebelum menjalankan aksi ini. Gagal dengan jelas alih-alih
+    # menggabungkan image usang/hilang jika dependensi ini terlepas.
     if not NVS_BIN.is_file():
         raise RuntimeError(
             f"{NVS_BIN} is missing: merge_bin needs scripts/nvs-gen.py "
@@ -59,13 +59,13 @@ def merge_firmware(source, target, env):
 
     esptool = Path(env.PioPlatform().get_package_dir("tool-esptoolpy")) / "esptool.py"
 
-    # Bootloader and partition table
+    # Bootloader dan tabel partisi
     images = [
         (offset, env.subst(path))
         for offset, path in env.get("FLASH_EXTRA_IMAGES", [])
     ]
 
-    # Application binary
+    # Biner aplikasi
     app_bin = env.subst(
         "$BUILD_DIR/${PROGNAME}.bin"
     )
@@ -75,7 +75,7 @@ def merge_firmware(source, target, env):
         app_bin,
     ))
 
-    # NVS binary
+    # Biner NVS
     images.append((
         hex(get_nvs_offset()),
         str(NVS_BIN),
@@ -112,11 +112,11 @@ merged_target = env.Command(
     target=str(MERGED_BIN),
     source=[
         str(app_bin),
-        # NVS image: the node already carries the builder from nvs-gen.py, so
-        # a changed nvs_data.csv regenerates the image before the merge.
+        # Image NVS: node ini sudah membawa builder dari nvs-gen.py, sehingga
+        # perubahan nvs_data.csv akan menghasilkan ulang image sebelum penggabungan.
         env.File(str(NVS_BIN)),
-        # Depend on the CSV directly as well: any edit re-merges the image,
-        # even when the generated NVS bytes happen to stay identical.
+        # Bergantung langsung pada CSV juga: setiap perubahan memicu penggabungan ulang,
+        # bahkan jika byte NVS yang dihasilkan kebetulan tetap sama.
         env.File(CSV_FILE),
     ],
     action=merge_firmware,

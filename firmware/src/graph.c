@@ -6,10 +6,10 @@
 const char* STR_DIR[4] = {"north", "east", "south", "west"};
 
 static uint8_t s_matrix[GRAPH_SIZE];
-static uint32_t s_version; // 0 = graph not ready, see graph_version()
+static uint32_t s_version; // 0 = graf belum siap; baca graph_version()
 
 esp_err_t graph_update(const uint8_t* data, uint32_t version) {
-    // Version 0 is the "not ready" sentinel and must never be installed
+    // Versi 0 adalah sentinel "belum siap" dan tidak boleh dipasang.
     if (data == NULL || version == 0) {
         return ESP_ERR_INVALID_ARG;
     }
@@ -21,9 +21,9 @@ esp_err_t graph_update(const uint8_t* data, uint32_t version) {
 }
 
 bool graph_get(const uint8_t** edges) {
-    // s_matrix is a static array, so "installed" is tracked by s_version:
-    // 0 means no graph_update() succeeded yet (boot, or every fetch failed).
-    // Callers rely on this gate (path_resolver waits for a real matrix).
+    // s_matrix adalah array statis, sehingga status "terpasang" dilacak oleh s_version:
+    // 0 berarti belum ada graph_update() yang berhasil (boot, atau semua pengambilan gagal).
+    // Pemanggil bergantung pada gerbang ini (path_resolver menunggu matriks yang sebenarnya).
     if (s_version == 0) {
         return false;
     }
